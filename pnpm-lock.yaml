@@ -231,6 +231,31 @@ importers:
         specifier: ^3.2.1
         version: 3.2.7(@types/node@22.20.2)(jiti@2.7.0)(supports-color@8.1.1)(terser@5.51.2)
 
+  packages/ai-engine:
+    dependencies:
+      '@omnivigil/core':
+        specifier: workspace:*
+        version: link:../core
+      '@opentelemetry/api':
+        specifier: ^1.9.0
+        version: 1.9.1
+      zod:
+        specifier: ^3.24.4
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.15.21
+        version: 22.20.2
+      tsup:
+        specifier: ^8.5.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.28)(supports-color@8.1.1)(typescript@5.9.3)
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.1
+        version: 3.2.7(@types/node@22.20.2)(jiti@2.7.0)(supports-color@8.1.1)(terser@5.51.2)
+
   packages/blockchain-engine:
     dependencies:
       '@omnivigil/core':
@@ -340,6 +365,9 @@ importers:
       '@omnivigil/ai-agents':
         specifier: workspace:*
         version: link:../ai-agents
+      '@omnivigil/ai-engine':
+        specifier: workspace:*
+        version: link:../ai-engine
       '@omnivigil/compliance':
         specifier: workspace:*
         version: link:../compliance

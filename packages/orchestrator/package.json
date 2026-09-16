@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@omnivigil/ai-agents": "workspace:*",
+    "@omnivigil/ai-engine": "workspace:*",
     "@omnivigil/core": "workspace:*",
     "@omnivigil/correlation": "workspace:*",
     "@omnivigil/reporting": "workspace:*",

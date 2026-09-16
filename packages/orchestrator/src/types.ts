@@ -46,6 +46,8 @@ export interface WorkflowInput {
   scanTraditional: (asset: Asset) => Promise<EngineJobResult>;
   workerConcurrency?: number;
   detectorPriors?: import("@omnivigil/feedback").DetectorPrior[] | Map<string, import("@omnivigil/feedback").DetectorPrior>;
+  /** Optional injected AI refinement pipeline. Defaults to `createRefinementPipeline()`. */
+  refinementPipeline?: import("@omnivigil/ai-engine").RefinementPipeline;
 }
 
 export interface WorkflowOutput {

@@ -36,7 +36,8 @@ packages/blockchain-engine  Smart-contract / DeFi engine
 packages/traditional-engine Web, API, SCA, and IaC engine
 packages/orchestrator    Workflow, webhooks, on-chain watches, alerts, SSO hooks
 packages/correlation     Dedup, clustering, attack graphs
-packages/ai-agents       Refinement agents (confidence, FP, remediation, impact)
+packages/ai-agents       Heuristic refinement (legacy)
+packages/ai-engine       Multi-agent LLM refinement (DLP, FP reduction, attack paths, patches)
 packages/reporting       Markdown, JSON, CSV, SARIF, PDF
 packages/sandbox         Analyzer isolation
 packages/secrets         Vault / AWS SM

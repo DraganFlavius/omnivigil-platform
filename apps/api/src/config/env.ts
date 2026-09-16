@@ -33,6 +33,10 @@ export const envSchema = z.object({
     .transform((value) => value === "true"),
   OMNIVIGIL_WORKER_POLL_MS: z.coerce.number().int().min(250).max(60_000).optional().default(2000),
   REDIS_URL: z.string().optional().default(""),
+  OMNIVIGIL_AI_PROVIDER: z.enum(["openai", "anthropic", "local", "mock"]).optional().default("mock"),
+  OMNIVIGIL_AI_API_KEY: z.string().optional().default(""),
+  OMNIVIGIL_AI_BASE_URL: z.string().optional().default(""),
+  OMNIVIGIL_AI_MODEL: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;
