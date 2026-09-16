@@ -19,8 +19,8 @@
     "db:migrate": "pnpm --filter @omnivigil/api prisma:migrate",
     "db:generate": "pnpm --filter @omnivigil/api prisma:generate",
     "generate-sbom": "node scripts/generate-sbom.mjs",
-    "dogfood": "pnpm --filter @omnivigil/blockchain-engine --filter @omnivigil/traditional-engine build && node scripts/dogfood-scan.mjs",
-    "self-scan": "pnpm --filter @omnivigil/blockchain-engine --filter @omnivigil/traditional-engine build && node scripts/security-self-scan.mjs",
+    "dogfood": "pnpm turbo run build --filter=@omnivigil/blockchain-engine... --filter=@omnivigil/traditional-engine... && node scripts/dogfood-scan.mjs",
+    "self-scan": "pnpm turbo run build --filter=@omnivigil/blockchain-engine... --filter=@omnivigil/traditional-engine... && node scripts/security-self-scan.mjs",
     "e2e": "node scripts/e2e-smoketest.mjs"
   },
   "devDependencies": {

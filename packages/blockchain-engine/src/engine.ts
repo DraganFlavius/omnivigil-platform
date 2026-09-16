@@ -16,7 +16,12 @@ export class BlockchainEngine {
 
 export function sourcesFromConfig(config: ContractAssetConfig): SourceFile[] {
   if (!config.sources) return [];
-  return Object.entries(config.sources).map(([path, content]) => ({ path, content }));
+  const files: SourceFile[] = [];
+  for (const [path, raw] of Object.entries(config.sources)) {
+    if (typeof raw !== "string") continue;
+    files.push({ path, content: raw });
+  }
+  return files;
 }
 
 export function inputFromContractConfig(

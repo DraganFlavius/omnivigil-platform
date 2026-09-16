@@ -100,12 +100,17 @@ async function spawnApi() {
     DATABASE_URL:
       process.env.DATABASE_URL || "postgresql://omnivigil:omnivigil@localhost:5433/omnivigil?schema=public",
   };
-  const child = spawn(process.execPath, [join(root, "apps", "api", "dist", "main.js")], {
-    cwd: root,
+  const apiDir = join(root, "apps", "api");
+  const distMain = join(apiDir, "dist", "main.js");
+  const child = spawn(process.execPath, [distMain], {
+    cwd: apiDir,
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
   let stderr = "";
+  child.on("error", (err) => {
+    stderr += `spawn error: ${err.message}\n`;
+  });
   child.stderr?.on("data", (chunk) => {
     stderr += String(chunk);
   });
