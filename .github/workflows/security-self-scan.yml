@@ -31,7 +31,7 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
-      - name: Build engines (topo: core and workspace deps first)
+      - name: Build engines with workspace dependencies
         run: pnpm turbo run build --filter=@omnivigil/blockchain-engine... --filter=@omnivigil/traditional-engine...
       - name: Capability dogfood
         run: node scripts/dogfood-scan.mjs
