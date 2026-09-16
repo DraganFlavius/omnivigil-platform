@@ -118,6 +118,8 @@ describe("runWorkflow", () => {
     expect(result.findings.every((f) => f.priorityScore >= 1)).toBe(true);
     expect(result.findings.every((f) => f.ownerAction.length > 0)).toBe(true);
     expect(result.findings.every((f) => (f.complianceMappings?.length ?? 0) > 0)).toBe(true);
+    expect(result.observability.aiTokens).toBeGreaterThan(0);
+    expect(result.observability.agents.length).toBeGreaterThan(0);
     expect(result.findings.find((f) => f.detectorId === "reentrancy-cei")?.complianceMappings?.some((m) => m.framework === "mica")).toBe(true);
     expect(result.report.body).toMatch(/Executive Summary/);
     expect(JSON.stringify(result)).not.toMatch(/exploit payload/i);

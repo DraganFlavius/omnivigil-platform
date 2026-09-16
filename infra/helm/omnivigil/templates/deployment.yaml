@@ -6,17 +6,23 @@ metadata:
     {{- include "omnivigil.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
 spec:
+  {{- if not .Values.api.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: omnivigil-api
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: omnivigil-api
-        app.kubernetes.io/component: api
+        {{- include "omnivigil.selector.api" . | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.service.port | quote }}
+        prometheus.io/path: /metrics
     spec:
       serviceAccountName: omnivigil
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
       {{- if .Values.runtimeClassName }}
       runtimeClassName: {{ .Values.runtimeClassName | quote }}
       {{- end }}
@@ -40,6 +46,8 @@ spec:
               value: {{ .Values.env.OMNIVIGIL_HTTP_PORT | quote }}
             - name: OTEL_SERVICE_NAME
               value: {{ .Values.env.OTEL_SERVICE_NAME | quote }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.env.OTEL_EXPORTER_OTLP_ENDPOINT | quote }}
             - name: OMNIVIGIL_SANDBOX_RUNTIME
               value: {{ .Values.env.OMNIVIGIL_SANDBOX_RUNTIME | quote }}
             - name: OMNIVIGIL_SECRETS_PROVIDER
@@ -48,8 +56,16 @@ spec:
               value: {{ .Values.env.OMNIVIGIL_WORKER_CONCURRENCY | quote }}
             - name: OMNIVIGIL_SKIP_EXTERNAL_TOOLS
               value: {{ .Values.env.OMNIVIGIL_SKIP_EXTERNAL_TOOLS | quote }}
+            - name: OMNIVIGIL_SCAN_DEFER
+              value: {{ .Values.env.OMNIVIGIL_SCAN_DEFER | quote }}
             - name: OMNIVIGIL_SANDBOX_WORKDIR
               value: /tmp/omnivigil
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: REDIS_URL
+                  optional: true
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -117,5 +133,4 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
-        - name: tmp
-          emptyDir: {}
+        {{- include "omnivigil.tmpVolume" . | nindent 8 }}

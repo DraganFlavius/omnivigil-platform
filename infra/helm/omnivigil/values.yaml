@@ -14,9 +14,60 @@ web:
   service:
     port: 3000
   publicApiUrl: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+
+worker:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: omnivigil/worker
+    tag: "0.1.0"
+  metricsPort: 9464
+  pollMs: "2000"
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 16
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+    # Queue depth: Postgres-backed scans exposed as omnivigil_scan_queue_depth.
+    # KEDA Prometheus trigger is the primary signal; Redis list is optional.
+    queueDepthTarget: 5
+    keda:
+      enabled: false
+      prometheus:
+        serverAddress: http://prometheus.monitoring.svc.cluster.local:9090
+        threshold: "5"
+      redis:
+        enabled: false
+        address: ""
+        listName: omnivigil:scans
+        listLength: "5"
 
 migrateJob:
   enabled: true
+  image:
+    repository: omnivigil/api
+    tag: "0.1.0-migrate"
 
 service:
   type: ClusterIP
@@ -30,21 +81,35 @@ resources:
     cpu: "2"
     memory: 2Gi
 
+api:
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+
 env:
   NODE_ENV: production
   OMNIVIGIL_HTTP_HOST: 0.0.0.0
   OMNIVIGIL_HTTP_PORT: "8080"
   OTEL_SERVICE_NAME: omnivigil-api
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
   OMNIVIGIL_SANDBOX_RUNTIME: gvisor
   OMNIVIGIL_SECRETS_PROVIDER: vault
   OMNIVIGIL_WORKER_CONCURRENCY: "4"
   OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "false"
+  OMNIVIGIL_SCAN_DEFER: "true"
+  REDIS_URL: ""
 
 secretName: omnivigil-api
 
 probes:
   livenessPath: /health
   readinessPath: /ready
+
+tmpfs:
+  sizeLimit: 256Mi
 
 podSecurityContext:
   runAsNonRoot: true
@@ -55,18 +120,42 @@ podSecurityContext:
     type: RuntimeDefault
 
 containerSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   capabilities:
     drop: ["ALL"]
+  seccompProfile:
+    type: RuntimeDefault
 
 pdb:
   minAvailable: 1
 
+serviceAccount:
+  automount: true
+  annotations: {}
+
+observability:
+  serviceMonitor:
+    enabled: true
+    interval: 15s
+    scrapeTimeout: 10s
+    namespace: monitoring
+
 networkPolicy:
   enabled: true
+  defaultDeny: true
   postgresCidr: 10.0.0.0/8
+  redisCidr: 10.0.0.0/8
+  secretsCidr: 10.0.0.0/8
   vaultCidr: 10.0.0.0/8
+  # Pin to corporate RPC / analyzer egress in production. Default is HTTPS only.
+  rpcCidrs:
+    - 0.0.0.0/0
   ingressNamespace: ""
+  monitoringNamespace: monitoring
+  otelNamespace: observability
 
 runtimeClassName: ""

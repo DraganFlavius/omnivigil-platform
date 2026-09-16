@@ -6,6 +6,7 @@ import { WorkerPool, scanPriority } from "@omnivigil/platform";
 import { compileReport } from "@omnivigil/reporting";
 import type { DetectorPrior } from "@omnivigil/feedback";
 import { ingest } from "./ingest.js";
+import { withSpan } from "./tracing.js";
 import type { EngineJobResult, WorkflowInput, WorkflowOutput } from "./types.js";
 
 function timed(): { done: (status: WorkflowStageReport["status"], detail?: string) => WorkflowStageReport } {
@@ -64,14 +65,15 @@ function assetWeight(asset: EngineJobResult["asset"]): number {
 }
 
 export async function runWorkflow(input: WorkflowInput): Promise<WorkflowOutput> {
-  const stages: Partial<Record<WorkflowStage, WorkflowStageReport>> = {};
+  return withSpan("omnivigil.workflow", async () => {
+    const stages: Partial<Record<WorkflowStage, WorkflowStageReport>> = {};
 
-  const tIngest = timed();
-  const targets = ingest(input.engine, input.assets);
-  stages.ingest = tIngest.done(
-    "completed",
-    `${targets.blockchain.length} contract, ${targets.traditional.length} traditional`,
-  );
+    const tIngest = timed();
+    const targets = await withSpan("omnivigil.workflow.ingest", () => ingest(input.engine, input.assets));
+    stages.ingest = tIngest.done(
+      "completed",
+      `${targets.blockchain.length} contract, ${targets.traditional.length} traditional`,
+    );
 
   const tEngines = timed();
   const jobs: Array<{ id: string; priority: number; run: () => Promise<EngineJobResult> }> = [];
@@ -94,7 +96,7 @@ export async function runWorkflow(input: WorkflowInput): Promise<WorkflowOutput>
     }
   }
   const pool = new WorkerPool(input.workerConcurrency ?? Number(process.env.OMNIVIGIL_WORKER_CONCURRENCY ?? 4));
-  const settled = await pool.runAll(jobs);
+  const settled = await withSpan("omnivigil.workflow.engines", () => pool.runAll(jobs));
   const results: EngineJobResult[] = [];
   const failures: string[] = [];
   for (const item of settled) {
@@ -111,12 +113,31 @@ export async function runWorkflow(input: WorkflowInput): Promise<WorkflowOutput>
   const normalized = results.flatMap(toNormalized);
   const enginePaths = results.flatMap((r) => r.attackPaths);
   const priors = priorsMap(input.detectorPriors);
-  const correlation = correlate(normalized, {
-    enginePaths,
-    refine: (finding) => refineFinding(finding, priors),
-  });
+  const agents: WorkflowOutput["observability"]["agents"] = [];
+  let aiTokens = 0;
+  const tRefine = timed();
+  const correlation = await withSpan("omnivigil.workflow.correlate", async () =>
+    correlate(normalized, {
+      enginePaths,
+      refine: (finding) => {
+        const started = Date.now();
+        const refined = refineFinding(finding, priors);
+        const durationSec = (Date.now() - started) / 1000;
+        aiTokens += refined.tokensEstimate;
+        for (const name of refined.notes) {
+          const share = refined.notes.length > 0 ? 1 / refined.notes.length : 1;
+          agents.push({
+            name,
+            tokens: Math.max(1, Math.round(refined.tokensEstimate * share)),
+            durationSec: durationSec * share,
+          });
+        }
+        return refined;
+      },
+    }),
+  );
   stages.deduplicate = tDedup.done("completed", `${correlation.findings.length} findings, ${correlation.clusters.length} clusters`);
-  stages.ai_refine = { status: "completed", durationMs: 0, detail: "ConfidenceAdjuster+RemediationDrafter+FeedbackPriors" };
+  stages.ai_refine = tRefine.done("completed", `${aiTokens} estimated tokens; ConfidenceAdjuster+RemediationDrafter+FeedbackPriors`);
 
   const tGraph = timed();
   stages.attack_graph = tGraph.done("completed", `${correlation.attackPaths.length} narratives`);
@@ -150,11 +171,17 @@ export async function runWorkflow(input: WorkflowInput): Promise<WorkflowOutput>
   );
   stages.report = tReport.done("completed", report.format);
 
-  return {
-    stages,
-    correlation,
-    report,
-    findings,
-    attackPaths: correlation.attackPaths,
-  };
+    return {
+      stages,
+      correlation,
+      report,
+      findings,
+      attackPaths: correlation.attackPaths,
+      observability: {
+        aiTokens,
+        aiDurationMs: stages.ai_refine?.durationMs ?? 0,
+        agents,
+      },
+    };
+  });
 }

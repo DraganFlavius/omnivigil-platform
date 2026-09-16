@@ -32,6 +32,8 @@ describe("refinement agents", () => {
     expect(refined.ownerAction).toMatch(/re-scan/i);
     expect(JSON.stringify(refined)).not.toMatch(/exploit payload/i);
     expect(refined.confidence).toBeGreaterThanOrEqual(finding.confidence);
+    expect(refined.tokensEstimate).toBeGreaterThan(0);
+    expect(refined.durationMs).toBeGreaterThanOrEqual(0);
   });
 
   it("has no patch catalog entry that looks like an attack", () => {

@@ -53,7 +53,8 @@ The API is a 12-factor NestJS service:
 - JWT (short-lived) and hashed API keys (`ovig_live_` prefix).
 - Permission-based RBAC (`@omnivigil/core`) enforced by guards.
 - Structured JSON logs (Pino). Secrets in headers are redacted.
-- OpenTelemetry traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; otherwise a no-op.
+- OpenTelemetry traces when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; otherwise a no-op. Pino logs include `trace_id`/`span_id` when a span is active.
+- Prometheus `/metrics` on the API (`:8080/metrics`) and worker (`:9464/metrics`): scan duration, findings by severity/engine, queue depth/latency, active workers, AI-agent tokens/latency.
 - OpenAPI 3.1 at `/docs` and `/openapi.json` (self-hosted, no CDN).
 - Per-tenant/user/IP token-bucket rate limits (`X-RateLimit-*`).
 - Analyzer subprocesses run through `@omnivigil/sandbox` (allowlist, no secrets, optional gVisor/Firecracker).

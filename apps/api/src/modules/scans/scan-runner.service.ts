@@ -34,6 +34,14 @@ import {
 import { aggregatePriors } from "@omnivigil/feedback";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
+import {
+  observeQueueWait,
+  observeScan,
+  recordAiAgent,
+  recordFinding,
+  setQueueDepth,
+  workersActive,
+} from "../../observability/metrics";
 
 const TRADITIONAL_TYPES = new Set(["web_app", "api", "repository", "infrastructure"]);
 
@@ -107,6 +115,8 @@ export class ScanRunnerService {
    * Safe for multiple workers: execute() no-ops if another replica already moved status.
    */
   async drainOnce(): Promise<boolean> {
+    const depth = await this.prisma.scan.count({ where: { status: "queued" } });
+    setQueueDepth(depth);
     const queued = await this.prisma.scan.findFirst({
       where: { status: "queued" },
       orderBy: [{ priorityWeight: "desc" }, { createdAt: "asc" }],
@@ -127,6 +137,9 @@ export class ScanRunnerService {
     }
     if (scan.status !== "queued") return;
 
+    workersActive.inc();
+    const started = Date.now();
+    observeQueueWait((started - scan.createdAt.getTime()) / 1000);
 
     await this.prisma.withTenant(tenantId, async (tx) => {
       await tx.scan.update({
@@ -192,8 +205,16 @@ export class ScanRunnerService {
         actorUserId,
         output,
       );
+      for (const finding of output.findings) {
+        recordFinding(finding.severity, finding.engine);
+      }
+      for (const agent of output.observability.agents) {
+        recordAiAgent(agent.name, agent.tokens, agent.durationSec);
+      }
+      observeScan(scan.engine, "succeeded", (Date.now() - started) / 1000);
       await this.dispatchAlerts(tenantId, pendingAlerts);
     } catch (error) {
+      observeScan(scan.engine, "failed", (Date.now() - started) / 1000);
       const message = error instanceof Error ? error.message : String(error);
       this.log.warn(`scan ${scanId} failed: ${message}`);
       await this.prisma.withTenant(tenantId, async (tx) => {
@@ -221,6 +242,8 @@ export class ScanRunnerService {
           },
         });
       });
+    } finally {
+      workersActive.dec();
     }
   }
 

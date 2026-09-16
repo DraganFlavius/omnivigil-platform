@@ -54,4 +54,9 @@ export interface WorkflowOutput {
   report: RenderedReport;
   findings: ActionableFinding[];
   attackPaths: CorrelatedAttackPath[];
+  observability: {
+    aiTokens: number;
+    aiDurationMs: number;
+    agents: Array<{ name: string; tokens: number; durationSec: number }>;
+  };
 }

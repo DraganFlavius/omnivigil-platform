@@ -14,6 +14,7 @@ export const envSchema = z.object({
   OMNIVIGIL_API_KEY_PEPPER: z.string().min(32),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional().default(""),
   OTEL_SERVICE_NAME: z.string().optional().default("omnivigil-api"),
+  OMNIVIGIL_METRICS_PORT: z.coerce.number().int().min(1).max(65535).optional().default(9464),
   OMNIVIGIL_SECRETS_PROVIDER: z.enum(["env", "vault", "aws"]).optional().default("env"),
   OMNIVIGIL_JWT_SECRET_REF: z.string().optional().default(""),
   OMNIVIGIL_API_KEY_PEPPER_REF: z.string().optional().default(""),

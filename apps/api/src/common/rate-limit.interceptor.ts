@@ -19,7 +19,13 @@ export class RateLimitInterceptor implements NestInterceptor {
     const req = http.getRequest<Request & { user?: AuthenticatedPrincipal }>();
     const res = http.getResponse<Response>();
     const path = req.path ?? "";
-    if (path === "/health" || path === "/ready" || path === "/docs" || path === "/openapi.json") {
+    if (
+      path === "/health" ||
+      path === "/ready" ||
+      path === "/metrics" ||
+      path === "/docs" ||
+      path === "/openapi.json"
+    ) {
       return next.handle();
     }
     const routeClass =

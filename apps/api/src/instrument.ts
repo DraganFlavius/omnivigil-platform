@@ -5,6 +5,7 @@ import { Resource } from "@opentelemetry/resources";
 import { SEMRESATTRS_SERVICE_NAME } from "@opentelemetry/semantic-conventions";
 
 const endpoint = process.env.OTEL_EXPORTER_OTLP_ENDPOINT;
+const serviceName = process.env.OTEL_SERVICE_NAME ?? "omnivigil-api";
 
 if (endpoint) {
   const url = endpoint.endsWith("/v1/traces")
@@ -13,12 +14,19 @@ if (endpoint) {
 
   const sdk = new NodeSDK({
     resource: new Resource({
-      [SEMRESATTRS_SERVICE_NAME]: process.env.OTEL_SERVICE_NAME ?? "omnivigil-api",
+      [SEMRESATTRS_SERVICE_NAME]: serviceName,
     }),
     traceExporter: new OTLPTraceExporter({ url }),
     instrumentations: [
       getNodeAutoInstrumentations({
         "@opentelemetry/instrumentation-fs": { enabled: false },
+        "@opentelemetry/instrumentation-http": { enabled: true },
+        "@opentelemetry/instrumentation-express": { enabled: true },
+        "@opentelemetry/instrumentation-pino": { enabled: true },
+        "@opentelemetry/instrumentation-pg": { enabled: true },
+        "@opentelemetry/instrumentation-grpc": { enabled: true },
+        "@opentelemetry/instrumentation-net": { enabled: false },
+        "@opentelemetry/instrumentation-dns": { enabled: false },
       }),
     ],
   });

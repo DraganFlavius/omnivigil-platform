@@ -1,0 +1,153 @@
+{{- if .Values.worker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omnivigil-worker
+  labels:
+    {{- include "omnivigil.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  {{- if not .Values.worker.autoscaling.enabled }}
+  replicas: {{ .Values.worker.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: omnivigil-worker
+  template:
+    metadata:
+      labels:
+        {{- include "omnivigil.selector.worker" . | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.worker.metricsPort | quote }}
+        prometheus.io/path: /metrics
+    spec:
+      serviceAccountName: omnivigil
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- if .Values.runtimeClassName }}
+      runtimeClassName: {{ .Values.runtimeClassName | quote }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: worker
+          image: "{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: metrics
+              containerPort: {{ .Values.worker.metricsPort }}
+          env:
+            - name: NODE_ENV
+              value: {{ .Values.env.NODE_ENV | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: omnivigil-worker
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.env.OTEL_EXPORTER_OTLP_ENDPOINT | quote }}
+            - name: OMNIVIGIL_SANDBOX_RUNTIME
+              value: {{ .Values.env.OMNIVIGIL_SANDBOX_RUNTIME | quote }}
+            - name: OMNIVIGIL_SECRETS_PROVIDER
+              value: {{ .Values.env.OMNIVIGIL_SECRETS_PROVIDER | quote }}
+            - name: OMNIVIGIL_WORKER_CONCURRENCY
+              value: {{ .Values.env.OMNIVIGIL_WORKER_CONCURRENCY | quote }}
+            - name: OMNIVIGIL_WORKER_POLL_MS
+              value: {{ .Values.worker.pollMs | quote }}
+            - name: OMNIVIGIL_METRICS_PORT
+              value: {{ .Values.worker.metricsPort | quote }}
+            - name: OMNIVIGIL_SKIP_EXTERNAL_TOOLS
+              value: {{ .Values.env.OMNIVIGIL_SKIP_EXTERNAL_TOOLS | quote }}
+            - name: OMNIVIGIL_SANDBOX_WORKDIR
+              value: /tmp/omnivigil
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: REDIS_URL
+                  optional: true
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: DATABASE_URL
+            - name: OMNIVIGIL_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_JWT_SECRET
+                  optional: true
+            - name: OMNIVIGIL_API_KEY_PEPPER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_API_KEY_PEPPER
+                  optional: true
+            - name: OMNIVIGIL_JWT_SECRET_REF
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_JWT_SECRET_REF
+                  optional: true
+            - name: OMNIVIGIL_API_KEY_PEPPER_REF
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_API_KEY_PEPPER_REF
+                  optional: true
+            - name: OMNIVIGIL_EVIDENCE_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_EVIDENCE_HMAC_KEY
+                  optional: true
+            - name: OMNIVIGIL_EVIDENCE_HMAC_KEY_REF
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_EVIDENCE_HMAC_KEY_REF
+                  optional: true
+            - name: OMNIVIGIL_VAULT_ADDR
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_VAULT_ADDR
+                  optional: true
+            - name: OMNIVIGIL_VAULT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_VAULT_TOKEN
+                  optional: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: metrics
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: metrics
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+      volumes:
+        {{- include "omnivigil.tmpVolume" . | nindent 8 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: omnivigil-worker
+  labels:
+    {{- include "omnivigil.labels" . | nindent 4 }}
+    app.kubernetes.io/name: omnivigil-worker
+    app.kubernetes.io/component: worker
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: omnivigil-worker
+  ports:
+    - name: metrics
+      port: {{ .Values.worker.metricsPort }}
+      targetPort: metrics
+{{- end }}

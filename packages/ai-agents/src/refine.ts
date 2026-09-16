@@ -1,6 +1,17 @@
 import type { NormalizedFinding } from "@omnivigil/correlation";
+import { metrics, SpanStatusCode, trace } from "@opentelemetry/api";
 import { ownerActionFor, patchFor } from "./patches.js";
 import { priorAdjustment, type DetectorPrior } from "@omnivigil/feedback";
+
+const tracer = trace.getTracer("omnivigil-ai-agents", "0.1.0");
+const meter = metrics.getMeter("omnivigil-ai-agents", "0.1.0");
+const tokenCounter = meter.createCounter("omnivigil.ai.agent.tokens", {
+  description: "Estimated local-agent token consumption (not billed LLM usage).",
+});
+const latencyHistogram = meter.createHistogram("omnivigil.ai.agent.latency", {
+  description: "Local AI-agent refinement latency.",
+  unit: "ms",
+});
 
 export interface AgentRefinement {
   ownerAction: string;
@@ -8,6 +19,12 @@ export interface AgentRefinement {
   confidence: number;
   falsePositiveProbability: number;
   notes: string[];
+  tokensEstimate: number;
+  durationMs: number;
+}
+
+function estimateTokens(text: string): number {
+  return Math.max(1, Math.ceil(text.length / 4));
 }
 
 export function confidenceAdjuster(finding: NormalizedFinding): number {
@@ -41,20 +58,45 @@ export function refineFinding(
   finding: NormalizedFinding,
   priors?: Map<string, DetectorPrior>,
 ): AgentRefinement {
-  const notes = ["StaticAnalyst", "SemanticReasoner", "RemediationDrafter", "BusinessImpactContextualizer"];
-  const patch = patchFor(finding.detectorId);
-  const ownerAction = ownerActionFor(finding.detectorId, finding.recommendation) + businessImpactContextualizer(finding);
-  const scored = priorAdjustment(priors?.get(finding.detectorId), {
-    confidence: confidenceAdjuster(finding),
-    falsePositiveProbability: falsePositiveFilter(finding),
-  });
-  return {
-    ownerAction,
-    patchSnippet: patch,
-    confidence: scored.confidence,
-    falsePositiveProbability: scored.falsePositiveProbability,
-    notes,
-  };
+  const started = Date.now();
+  const span = tracer.startSpan("omnivigil.ai.refine");
+  try {
+    const notes = ["StaticAnalyst", "SemanticReasoner", "RemediationDrafter", "BusinessImpactContextualizer"];
+    const patch = patchFor(finding.detectorId);
+    const ownerAction =
+      ownerActionFor(finding.detectorId, finding.recommendation) + businessImpactContextualizer(finding);
+    const scored = priorAdjustment(priors?.get(finding.detectorId), {
+      confidence: confidenceAdjuster(finding),
+      falsePositiveProbability: falsePositiveFilter(finding),
+    });
+    const durationMs = Date.now() - started;
+    const tokensEstimate = estimateTokens(`${ownerAction}\n${patch ?? ""}\n${notes.join(",")}`);
+    const share = notes.length;
+    for (const agent of notes) {
+      tokenCounter.add(Math.max(1, Math.round(tokensEstimate / share)), { agent });
+      latencyHistogram.record(durationMs / share, { agent });
+    }
+    span.setStatus({ code: SpanStatusCode.OK });
+    span.setAttribute("omnivigil.ai.tokens_estimate", tokensEstimate);
+    return {
+      ownerAction,
+      patchSnippet: patch,
+      confidence: scored.confidence,
+      falsePositiveProbability: scored.falsePositiveProbability,
+      notes,
+      tokensEstimate,
+      durationMs,
+    };
+  } catch (error: unknown) {
+    if (error instanceof Error) span.recordException(error);
+    span.setStatus({
+      code: SpanStatusCode.ERROR,
+      message: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  } finally {
+    span.end();
+  }
 }
 
 export const PACKAGE_ID = "ai-agents" as const;

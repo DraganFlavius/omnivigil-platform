@@ -16,17 +16,24 @@ helm upgrade --install omnivigil infra/helm/omnivigil \
   --namespace omnivigil --create-namespace \
   --set image.tag=0.1.0 \
   --set web.image.tag=0.1.0 \
+  --set worker.image.tag=0.1.0 \
+  --set migrateJob.image.tag=0.1.0-migrate \
   --set secretName=omnivigil-api \
-  --set web.publicApiUrl=https://omnivigil.example.com
+  --set web.publicApiUrl=https://omnivigil.example.com \
+  --set env.OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector.observability.svc:4318
 ```
 
 The chart:
 
-- Deploys API and web as non-root (`65532`) with read-only root filesystem, dropped capabilities, and PDBs (`minAvailable: 1`)
-- Sets NetworkPolicy: API ingress only from web pods (optional ingress namespace); egress to kube-dns, PostgreSQL, and Vault/AWS
+- Deploys **API**, **web**, and **worker** as non-root (`runAsUser: 65532`) with `readOnlyRootFilesystem`, dropped capabilities, tmpfs `/tmp`, and PDBs (`minAvailable: 1`)
+- Autoscales API/web/worker on CPU and memory; worker queue depth via HPA external metric `omnivigil_scan_queue_depth` (optional KEDA Redis/Prometheus ScaledObject)
+- Default-deny NetworkPolicy in the release namespace, then allow: `web → api:8080`, `api/worker → postgres:5432` and `redis:6379`, worker HTTPS/RPC egress, Prometheus scrape of `/metrics`
 - Injects `DATABASE_URL`, JWT, API-key pepper, and evidence HMAC from `secretName` (or `*_REF` into Vault/AWS)
-- Defaults `OMNIVIGIL_SANDBOX_RUNTIME=gvisor` (override to `process` only with an explicit waiver)
-- Runs `prisma migrate deploy` as a Helm pre-install/pre-upgrade Job (`migrateJob.enabled`)
+- Defaults `OMNIVIGIL_SANDBOX_RUNTIME=gvisor` and `OMNIVIGIL_SCAN_DEFER=true` (API enqueues; workers drain)
+- Runs `prisma migrate deploy` as a Helm pre-install/pre-upgrade Job (`migrateJob` uses the bookworm migrate image tag)
+- Scrapes Prometheus at **`GET /metrics`** (API :8080, worker :9464). Grafana models: `monitoring/dashboards/`
+
+Cluster-wide default-deny templates: `k8s/network-policies/` (do not apply to `kube-system`).
 
 ## Database
 
@@ -40,5 +47,6 @@ kubectl -n omnivigil exec deploy/omnivigil-api -- \
 ## Verification
 
 - `GET /health` and `GET /ready`
+- `GET /metrics` (Prometheus text; no tenant labels)
 - `GET /openapi.json` reports `"openapi": "3.1.0"`
 - Create a tenant, enqueue `engine: orchestrated`, confirm findings include `complianceMappings`

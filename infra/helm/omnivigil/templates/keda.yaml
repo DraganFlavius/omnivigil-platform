@@ -1,0 +1,38 @@
+{{- if and .Values.worker.enabled .Values.worker.autoscaling.enabled .Values.worker.autoscaling.keda.enabled }}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: omnivigil-worker
+  labels:
+    {{- include "omnivigil.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: omnivigil-worker
+  minReplicaCount: {{ .Values.worker.autoscaling.minReplicas }}
+  maxReplicaCount: {{ .Values.worker.autoscaling.maxReplicas }}
+  pollingInterval: 15
+  cooldownPeriod: 60
+  triggers:
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: {{ .Values.worker.autoscaling.targetCPUUtilizationPercentage | quote }}
+    - type: memory
+      metricType: Utilization
+      metadata:
+        value: {{ .Values.worker.autoscaling.targetMemoryUtilizationPercentage | quote }}
+    - type: prometheus
+      metadata:
+        serverAddress: {{ .Values.worker.autoscaling.keda.prometheus.serverAddress | quote }}
+        metricName: omnivigil_scan_queue_depth
+        query: sum(omnivigil_scan_queue_depth)
+        threshold: {{ .Values.worker.autoscaling.keda.prometheus.threshold | quote }}
+    {{- if and .Values.worker.autoscaling.keda.redis.enabled .Values.worker.autoscaling.keda.redis.address }}
+    - type: redis
+      metadata:
+        address: {{ .Values.worker.autoscaling.keda.redis.address | default .Values.env.REDIS_URL | quote }}
+        listName: {{ .Values.worker.autoscaling.keda.redis.listName | quote }}
+        listLength: {{ .Values.worker.autoscaling.keda.redis.listLength | quote }}
+        activationListLength: "1"
+    {{- end }}
+{{- end }}

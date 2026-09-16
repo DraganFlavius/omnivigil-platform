@@ -4,16 +4,8 @@ metadata:
   name: omnivigil
   labels:
     {{- include "omnivigil.labels" . | nindent 4 }}
-automountServiceAccountToken: false
----
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: omnivigil-api
-  labels:
-    {{- include "omnivigil.labels" . | nindent 4 }}
-spec:
-  minAvailable: {{ .Values.pdb.minAvailable }}
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: omnivigil-api
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: {{ .Values.serviceAccount.automount }}

@@ -28,7 +28,8 @@
     "@omnivigil/reporting": "workspace:*",
     "@omnivigil/platform": "workspace:*",
     "@omnivigil/compliance": "workspace:*",
-    "@omnivigil/feedback": "workspace:*"
+    "@omnivigil/feedback": "workspace:*",
+    "@opentelemetry/api": "^1.9.0"
   },
   "devDependencies": {
     "@omnivigil/blockchain-engine": "workspace:*",

@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { context, trace } from "@opentelemetry/api";
 import { LoggerModule } from "nestjs-pino";
 import { loadEnv } from "./config/env";
 import { AssetsModule } from "./modules/assets/assets.module";
@@ -32,6 +33,12 @@ import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
         genReqId: (req) => {
           const header = req.headers["x-request-id"];
           return typeof header === "string" ? header : crypto.randomUUID();
+        },
+        mixin: () => {
+          const span = trace.getSpan(context.active());
+          if (!span) return {};
+          const spanContext = span.spanContext();
+          return { trace_id: spanContext.traceId, span_id: spanContext.spanId };
         },
         redact: {
           paths: ["req.headers.authorization", "req.headers[\"x-api-key\"]"],

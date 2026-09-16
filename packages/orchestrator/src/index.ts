@@ -5,6 +5,7 @@ export { pollContract, bytecodeChanged } from "./onchain.js";
 export { buildFindingAlert, deliverAlert } from "./alerts.js";
 export { assertSsoConfig, readJwtPayload, validateOidcClaims } from "./sso.js";
 export { shouldPurge } from "./retention.js";
+export { withSpan } from "./tracing.js";
 
 export type {
   WorkflowInput,

@@ -19,21 +19,15 @@ spec:
     spec:
       restartPolicy: OnFailure
       serviceAccountName: omnivigil
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: migrate
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: "{{ .Values.migrateJob.image.repository }}:{{ .Values.migrateJob.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- toYaml .Values.containerSecurityContext | nindent 12 }}
-          command:
-            - node
-            - /app/apps/api/node_modules/prisma/build/index.js
-            - migrate
-            - deploy
-            - --schema
-            - /app/prisma/schema.prisma
           workingDir: /app
           env:
             - name: HOME
@@ -49,6 +43,5 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: tmp
-          emptyDir: {}
+        {{- include "omnivigil.tmpVolume" . | nindent 8 }}
 {{- end }}
