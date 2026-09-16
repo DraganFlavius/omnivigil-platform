@@ -81,6 +81,7 @@ infra/helm/**/*.tgz
 
 # SBOM artifacts (regenerated in CI)
 sbom/*.json
+sbom/*.sarif
 
 # Cursor / local tooling
 .cursor/

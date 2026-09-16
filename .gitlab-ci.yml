@@ -33,6 +33,9 @@ verify:
     - pnpm test
     - pnpm run generate-sbom
     - pnpm dogfood
+    - pnpm self-scan
+    - pnpm --filter @omnivigil/api build
+    - E2E_REQUIRE=true OMNIVIGIL_SCAN_SYNC=true OMNIVIGIL_SCAN_DEFER=false pnpm e2e
   artifacts:
     when: always
     paths:

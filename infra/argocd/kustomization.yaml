@@ -1,0 +1,9 @@
+# Default GitOps install: AppProject + ApplicationSet (generates staging + production).
+# Do not include applications/*.yaml here — those names collide with ApplicationSet output.
+# Static Application CRs (clusters without ApplicationSet): kubectl apply -k infra/argocd/applications
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - project.yaml
+  - applicationset.yaml

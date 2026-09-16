@@ -1,0 +1,54 @@
+name: security-self-scan
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  self-scan:
+    name: OmniVigil engine dogfood + quality gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "true"
+      OMNIVIGIL_SANDBOX_RUNTIME: process
+      OMNIVIGIL_SANDBOX_ALLOW_PROCESS: "true"
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Build engines
+        run: pnpm --filter @omnivigil/blockchain-engine --filter @omnivigil/traditional-engine build
+      - name: Capability dogfood
+        run: node scripts/dogfood-scan.mjs
+      - name: Production-path self-scan (fail on unmitigated CRITICAL/HIGH)
+        run: node scripts/security-self-scan.mjs
+      - name: Upload self-scan SARIF
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: self-scan
+          path: |
+            sbom/self-scan.sarif
+            sbom/self-scan.json
+      - name: Publish SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: sbom/self-scan.sarif
+          category: omnivigil-self-scan

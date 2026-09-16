@@ -35,6 +35,25 @@ The chart:
 
 Cluster-wide default-deny templates: `k8s/network-policies/` (do not apply to `kube-system`).
 
+## GitOps (Argo CD)
+
+Apply the AppProject and ApplicationSet from `infra/argocd/` (recommended):
+
+```bash
+kubectl apply -k infra/argocd
+```
+
+Clusters that do not run ApplicationSet can apply the equivalent static Applications:
+
+```bash
+kubectl apply -k infra/argocd/applications
+```
+
+Do not apply both kustomizations in the same cluster — Application names would collide.
+
+Staging (`omnivigil-staging`) and production (`omnivigil-production`) sync automatically (`prune: true`, `selfHeal: true`, `CreateNamespace=true`, `RespectIgnoreDifferences=true`) from `main` using Helm chart `infra/helm/omnivigil` and value overlays in `infra/argocd/environments/<env>/values.yaml`.
+
+
 ## Database
 
 Migrations run automatically via the Helm hook Job. To apply them out of band:

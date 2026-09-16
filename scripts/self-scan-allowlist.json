@@ -1,0 +1,25 @@
+{
+  "description": "Allowlisted detector+path pairs treated as mitigated for the self-scan quality gate. Fixtures and tests are excluded automatically.",
+  "entries": [
+    {
+      "detectorId": "secrets-hardcoded",
+      "pathContains": "apps/api/src/config/env.ts",
+      "reason": "Environment variable names (OMNIVIGIL_JWT_SECRET), not embedded credentials."
+    },
+    {
+      "detectorId": "secrets-hardcoded",
+      "pathContains": "apps/api/src/modules/auth/auth.module.ts",
+      "reason": "ConfigService lookup of JWT secret; value is never a source literal."
+    },
+    {
+      "detectorId": "secrets-hardcoded",
+      "pathContains": "apps/api/src/modules/evidence/evidence-packs.service.ts",
+      "reason": "ConfigService lookup of HMAC key material."
+    },
+    {
+      "detectorId": "xss-dom",
+      "pathContains": "apps/web/src/app/layout.tsx",
+      "reason": "JSON.stringify of operator-configured API origin for same-origin bootstrap; not request-tainted."
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: omnivigil
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: omnivigil
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - env: staging
+            namespace: omnivigil-staging
+          - env: production
+            namespace: omnivigil-production
+  template:
+    metadata:
+      name: "omnivigil-{{.env}}"
+      labels:
+        app.kubernetes.io/name: omnivigil
+        app.kubernetes.io/part-of: omnivigil
+        env: "{{.env}}"
+      annotations:
+        notifications.argoproj.io/subscribe.on-sync-failed.slack: omnivigil-ops
+    spec:
+      project: omnivigil
+      sources:
+        - repoURL: https://github.com/DraganFlavius/omnivigil-platform.git
+          targetRevision: main
+          path: infra/helm/omnivigil
+          helm:
+            releaseName: omnivigil
+            valueFiles:
+              - $values/infra/argocd/environments/{{.env}}/values.yaml
+        - repoURL: https://github.com/DraganFlavius/omnivigil-platform.git
+          targetRevision: main
+          ref: values
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{.namespace}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+          allowEmpty: false
+        syncOptions:
+          - CreateNamespace=true
+          - RespectIgnoreDifferences=true
+          - ApplyOutOfSyncOnly=true
+          - PrunePropagationPolicy=foreground
+          - PruneLast=true
+          - ServerSideApply=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 5s
+            factor: 2
+            maxDuration: 3m
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas
+        - group: autoscaling
+          kind: HorizontalPodAutoscaler
+          jsonPointers:
+            - /status

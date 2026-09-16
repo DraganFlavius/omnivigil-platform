@@ -125,6 +125,8 @@ pnpm test
 pnpm typecheck
 pnpm run generate-sbom
 pnpm dogfood
+pnpm self-scan
+pnpm e2e
 ```
 
 Domain rules live in `@omnivigil/core`. The API unit-tests password hashing, environment validation, and tenant-scoped finding filters (no database required). `pnpm dogfood` runs both engines against this repository (owner-only, no exploit generation).

@@ -1,0 +1,56 @@
+# Staging overlay for infra/helm/omnivigil. Consumed by Argo CD as $values.
+replicaCount: 2
+
+image:
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+web:
+  replicaCount: 2
+  publicApiUrl: "https://staging.omnivigil.example.com"
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 4
+
+worker:
+  replicaCount: 2
+  autoscaling:
+    minReplicas: 2
+    maxReplicas: 6
+    keda:
+      enabled: false
+
+migrateJob:
+  image:
+    tag: "0.1.0-migrate"
+
+env:
+  NODE_ENV: production
+  OTEL_SERVICE_NAME: omnivigil-api-staging
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc.cluster.local:4318
+  OMNIVIGIL_SECRETS_PROVIDER: env
+  OMNIVIGIL_SANDBOX_RUNTIME: process
+  OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "true"
+  OMNIVIGIL_SCAN_DEFER: "true"
+  OMNIVIGIL_WORKER_CONCURRENCY: "2"
+
+secretName: omnivigil-api
+
+pdb:
+  minAvailable: 1
+
+observability:
+  serviceMonitor:
+    enabled: true
+
+networkPolicy:
+  enabled: true
+  defaultDeny: true
+  postgresCidr: 10.0.0.0/8
+  redisCidr: 10.0.0.0/8
+  secretsCidr: 10.0.0.0/8
+  rpcCidrs:
+    - 10.0.0.0/8
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+  otelNamespace: observability

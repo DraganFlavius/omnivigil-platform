@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: omnivigil
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: omnivigil
+spec:
+  description: OmniVigil control plane (ethical vulnerability intelligence)
+  sourceRepos:
+    - https://github.com/DraganFlavius/omnivigil-platform.git
+  destinations:
+    - namespace: omnivigil-staging
+      server: https://kubernetes.default.svc
+    - namespace: omnivigil-production
+      server: https://kubernetes.default.svc
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+    - group: node.k8s.io
+      kind: RuntimeClass
+  orphanedResources:
+    warn: true
