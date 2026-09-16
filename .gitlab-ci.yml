@@ -12,7 +12,7 @@ variables:
   PNPM_VERSION: "11.17.0"
 
 default:
-  image: node:20-bookworm
+  image: node:24-bookworm
 
 verify:
   stage: verify

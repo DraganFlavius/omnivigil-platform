@@ -5,7 +5,7 @@
   "description": "OmniVigil — ethical vulnerability intelligence for blockchain and traditional applications.",
   "packageManager": "pnpm@11.17.0",
   "engines": {
-    "node": ">=20.11.0",
+    "node": ">=22.13.0",
     "pnpm": ">=9.0.0"
   },
   "scripts": {
