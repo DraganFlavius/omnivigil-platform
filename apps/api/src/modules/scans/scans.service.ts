@@ -101,6 +101,9 @@ export class ScansService {
       if (!fresh) throw new AppError("not_found", "scan not found");
       return toScan(fresh);
     }
+    if (process.env.OMNIVIGIL_SCAN_DEFER === "true") {
+      return toScan(row);
+    }
     void run;
     return toScan(row);
   }

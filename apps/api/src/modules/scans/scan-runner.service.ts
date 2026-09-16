@@ -102,6 +102,21 @@ export class ScanRunnerService {
     private readonly traditional: TraditionalEngine,
   ) {}
 
+  /**
+   * Claim the highest-priority queued scan and execute it.
+   * Safe for multiple workers: execute() no-ops if another replica already moved status.
+   */
+  async drainOnce(): Promise<boolean> {
+    const queued = await this.prisma.scan.findFirst({
+      where: { status: "queued" },
+      orderBy: [{ priorityWeight: "desc" }, { createdAt: "asc" }],
+      select: { id: true, tenantId: true, createdBy: true },
+    });
+    if (!queued) return false;
+    await this.execute(queued.tenantId, queued.id, queued.createdBy);
+    return true;
+  }
+
   async execute(tenantId: string, scanId: string, actorUserId: string | null): Promise<void> {
     const scan = await this.prisma.withTenant(tenantId, (tx) =>
       tx.scan.findFirst({ where: { id: scanId, tenantId }, include: { project: true, tenant: true } }),
@@ -111,6 +126,7 @@ export class ScanRunnerService {
       return;
     }
     if (scan.status !== "queued") return;
+
 
     await this.prisma.withTenant(tenantId, async (tx) => {
       await tx.scan.update({

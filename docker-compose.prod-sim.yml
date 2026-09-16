@@ -1,0 +1,176 @@
+# Production-parity local stack: API, web, workers, PostgreSQL, Redis.
+# Usage:
+#   cp .env.prod-sim.example .env.prod-sim
+#   docker compose -f docker-compose.prod-sim.yml --env-file .env.prod-sim up --build
+#
+# Analyzer Python/Rust toolchains are not in these images. External tools stay skipped.
+
+name: omnivigil-prod-sim
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-omnivigil}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omnivigil-prod-sim-only}
+      POSTGRES_DB: ${POSTGRES_DB:-omnivigil}
+    volumes:
+      - omnivigil_prod_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-omnivigil} -d ${POSTGRES_DB:-omnivigil}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    ports:
+      - "5433:5432"
+    networks:
+      - omnivigil
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--protected-mode", "yes"]
+    volumes:
+      - omnivigil_prod_redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    ports:
+      - "6379:6379"
+    networks:
+      - omnivigil
+
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrate
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - omnivigil
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      OMNIVIGIL_HTTP_HOST: 0.0.0.0
+      OMNIVIGIL_HTTP_PORT: "8080"
+      OMNIVIGIL_CORS_ORIGINS: ${OMNIVIGIL_PUBLIC_API_URL:-http://localhost:8080},http://localhost:3000
+      DATABASE_URL: ${DATABASE_URL}
+      OMNIVIGIL_JWT_SECRET: ${OMNIVIGIL_JWT_SECRET}
+      OMNIVIGIL_API_KEY_PEPPER: ${OMNIVIGIL_API_KEY_PEPPER}
+      OMNIVIGIL_EVIDENCE_HMAC_KEY: ${OMNIVIGIL_EVIDENCE_HMAC_KEY}
+      OMNIVIGIL_SECRETS_PROVIDER: env
+      OMNIVIGIL_SANDBOX_RUNTIME: process
+      OMNIVIGIL_SANDBOX_ALLOW_PROCESS: "true"
+      OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "true"
+      OMNIVIGIL_SCAN_DEFER: "true"
+      OMNIVIGIL_WORKER_CONCURRENCY: "4"
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      OTEL_SERVICE_NAME: omnivigil-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    ports:
+      - "8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    networks:
+      - omnivigil
+
+  worker:
+    build:
+      context: .
+      dockerfile: packages/Dockerfile
+      target: worker
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      OMNIVIGIL_JWT_SECRET: ${OMNIVIGIL_JWT_SECRET}
+      OMNIVIGIL_API_KEY_PEPPER: ${OMNIVIGIL_API_KEY_PEPPER}
+      OMNIVIGIL_EVIDENCE_HMAC_KEY: ${OMNIVIGIL_EVIDENCE_HMAC_KEY}
+      OMNIVIGIL_SECRETS_PROVIDER: env
+      OMNIVIGIL_SANDBOX_RUNTIME: process
+      OMNIVIGIL_SANDBOX_ALLOW_PROCESS: "true"
+      OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "true"
+      OMNIVIGIL_WORKER_POLL_MS: "2000"
+      OMNIVIGIL_WORKER_CONCURRENCY: "4"
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      OTEL_SERVICE_NAME: omnivigil-worker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    networks:
+      - omnivigil
+    # Scale locally: docker compose -f docker-compose.prod-sim.yml up --scale worker=2
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      OMNIVIGIL_PUBLIC_API_URL: ${OMNIVIGIL_PUBLIC_API_URL:-http://localhost:8080}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    networks:
+      - omnivigil
+
+networks:
+  omnivigil:
+    driver: bridge
+
+volumes:
+  omnivigil_prod_pg:
+  omnivigil_prod_redis:

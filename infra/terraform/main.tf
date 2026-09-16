@@ -1,13 +1,5 @@
-# Placeholder locals. Replace with real VPC/RDS/EKS modules before any production apply.
+# Placeholder. Production AWS foundation lives in ../../terraform/aws.
 
 locals {
   name = "${var.project}-${var.environment}"
 }
-
-# module "vpc" {
-#   source = "./modules/vpc"
-# }
-#
-# module "postgres" {
-#   source = "./modules/postgres"
-# }

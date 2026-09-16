@@ -21,6 +21,8 @@ describe("environment validation", () => {
     expect(parsed.OMNIVIGIL_HTTP_PORT).toBe(8080);
     expect(parsed.OMNIVIGIL_SECRETS_PROVIDER).toBe("env");
     expect(parsed.OMNIVIGIL_SANDBOX_RUNTIME).toBe("process");
+    expect(parsed.OMNIVIGIL_SCAN_DEFER).toBe(false);
+    expect(parsed.OMNIVIGIL_WORKER_POLL_MS).toBe(2000);
   });
 });
 

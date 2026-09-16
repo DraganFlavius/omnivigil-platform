@@ -4,7 +4,7 @@ Chart: `infra/helm/omnivigil`.
 
 ## Prerequisites
 
-- Kubernetes 1.28+
+- Kubernetes 1.28+ (EKS 1.31 via `terraform/aws`)
 - PostgreSQL 16 (RDS or in-cluster) with migrations applied (`prisma migrate deploy`)
 - Secrets in Vault or AWS Secrets Manager, synced by External Secrets / Secrets Store CSI
 - Optional: gVisor `runsc` RuntimeClass for analyzer pods

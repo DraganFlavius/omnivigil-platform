@@ -1,0 +1,18 @@
+aws_region   = "eu-central-1"
+environment  = "dev"
+project      = "omnivigil"
+vpc_cidr     = "10.42.0.0/16"
+eks_version  = "1.31"
+
+# Restrict to corporate egress CIDRs before any production apply (CIS 5.4).
+eks_public_access_cidrs = ["0.0.0.0/0"]
+
+node_instance_types = ["t3.medium"]
+node_desired_size   = 2
+node_min_size       = 2
+node_max_size       = 4
+
+rds_instance_class     = "db.t3.medium"
+rds_allocated_storage  = 50
+redis_node_type        = "cache.t3.medium"
+enable_nat_per_az      = true

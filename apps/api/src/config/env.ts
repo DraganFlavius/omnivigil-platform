@@ -25,6 +25,13 @@ export const envSchema = z.object({
   OMNIVIGIL_RATE_LIMIT_SCAN_PER_MIN: z.coerce.number().int().positive().optional().default(20),
   OMNIVIGIL_EVIDENCE_HMAC_KEY: z.string().min(32).optional(),
   OMNIVIGIL_EVIDENCE_HMAC_KEY_REF: z.string().optional().default(""),
+  OMNIVIGIL_SCAN_DEFER: z
+    .enum(["true", "false"])
+    .optional()
+    .default("false")
+    .transform((value) => value === "true"),
+  OMNIVIGIL_WORKER_POLL_MS: z.coerce.number().int().min(250).max(60_000).optional().default(2000),
+  REDIS_URL: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

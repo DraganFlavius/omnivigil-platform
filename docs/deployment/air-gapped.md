@@ -10,9 +10,10 @@ On a connected machine:
 pnpm install --frozen-lockfile
 pnpm build
 pnpm run generate-sbom
-docker build -f apps/api/Dockerfile -t omnivigil/api:0.1.0 .
-docker build -f apps/web/Dockerfile -t omnivigil/web:0.1.0 .
-docker save omnivigil/api:0.1.0 omnivigil/web:0.1.0 postgres:16-alpine | gzip > omnivigil-images.tgz
+docker build -f apps/api/Dockerfile --target api -t omnivigil/api:0.1.0 .
+docker build -f apps/web/Dockerfile --target web -t omnivigil/web:0.1.0 .
+docker build -f packages/Dockerfile --target worker -t omnivigil/worker:0.1.0 .
+docker save omnivigil/api:0.1.0 omnivigil/web:0.1.0 omnivigil/worker:0.1.0 postgres:16-alpine redis:7.4-alpine | gzip > omnivigil-images.tgz
 ```
 
 Copy `omnivigil-images.tgz`, `infra/helm`, `docs`, `sbom/`, and `pnpm-lock.yaml` via approved media.
