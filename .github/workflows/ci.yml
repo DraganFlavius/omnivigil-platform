@@ -42,6 +42,8 @@ jobs:
           cache: pnpm
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
+      - name: Generate Prisma Client
+        run: pnpm db:generate
       - name: Apply database migrations
         run: pnpm --filter @omnivigil/api prisma:deploy
       - name: Typecheck

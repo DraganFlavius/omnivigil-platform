@@ -27,6 +27,7 @@ verify:
     - corepack enable
     - corepack prepare pnpm@${PNPM_VERSION} --activate
     - pnpm install --frozen-lockfile
+    - pnpm db:generate
     - pnpm --filter @omnivigil/api prisma:deploy
     - pnpm typecheck
     - pnpm test
