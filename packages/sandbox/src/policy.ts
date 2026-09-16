@@ -1,0 +1,124 @@
+import { basename, isAbsolute, resolve, sep } from "node:path";
+import { tmpdir } from "node:os";
+import { AppError, type SandboxRuntime } from "@omnivigil/core";
+import { basenameOf, isAllowedAnalyzer } from "./allowlist.js";
+
+export interface SandboxLimits {
+  timeoutMs: number;
+  maxStdoutBytes: number;
+  maxStderrBytes: number;
+  memoryMb: number;
+  cpus: number;
+}
+
+export interface SandboxPolicy {
+  runtime: SandboxRuntime;
+  network: "none";
+  readOnlyRoot: true;
+  dropAllCapabilities: true;
+  noNewPrivileges: true;
+  limits: SandboxLimits;
+  workdir: string;
+}
+
+export const DEFAULT_LIMITS: SandboxLimits = {
+  timeoutMs: 45_000,
+  maxStdoutBytes: 2_000_000,
+  maxStderrBytes: 500_000,
+  memoryMb: 512,
+  cpus: 1,
+};
+
+const SHELL_META = /[|&;`$<>\n\r]/;
+
+export function resolveRuntime(raw?: string): SandboxRuntime {
+  if (raw === "gvisor" || raw === "firecracker" || raw === "process") return raw;
+  return "process";
+}
+
+export function sandboxWorkRoot(): string {
+  return process.env.OMNIVIGIL_SANDBOX_WORKDIR ?? resolve(tmpdir(), "omnivigil-sandbox");
+}
+
+export function assertSafeArg(arg: string): void {
+  if (arg.length > 8_000) {
+    throw new AppError("validation_error", "sandbox argument exceeds length limit");
+  }
+  if (arg.includes("\0") || SHELL_META.test(arg)) {
+    throw new AppError("validation_error", "sandbox argument contains shell metacharacters");
+  }
+}
+
+function isUnder(parent: string, child: string): boolean {
+  const root = resolve(parent);
+  const value = resolve(child);
+  return value === root || value.startsWith(root.endsWith(sep) ? root : root + sep);
+}
+
+export function assertSafeCwd(cwd: string | undefined): string {
+  const resolved = resolve(cwd ?? sandboxWorkRoot());
+  const extra = process.env.OMNIVIGIL_SANDBOX_WORKDIR;
+  const allowed = [sandboxWorkRoot(), tmpdir(), extra].filter((v): v is string => Boolean(v));
+  if (!allowed.some((root) => isUnder(root, resolved))) {
+    throw new AppError("validation_error", "sandbox working directory is outside the jail");
+  }
+  return resolved;
+}
+
+export function assertAnalyzerCommand(command: string): string {
+  const base = basenameOf(command);
+  if (!isAllowedAnalyzer(command)) {
+    throw new AppError("forbidden", `analyzer '${base}' is not on the sandbox allowlist`);
+  }
+  if (command.includes("\0") || SHELL_META.test(command)) {
+    throw new AppError("validation_error", "analyzer command contains shell metacharacters");
+  }
+  if (isAbsolute(command)) {
+    const name = basename(command).replace(/\.exe$/i, "").toLowerCase();
+    if (name !== base) {
+      throw new AppError("forbidden", "analyzer path does not match allowlisted basename");
+    }
+  }
+  return command;
+}
+
+export function buildPolicy(overrides: Partial<SandboxLimits> & { cwd?: string } = {}): SandboxPolicy {
+  return {
+    runtime: resolveRuntime(process.env.OMNIVIGIL_SANDBOX_RUNTIME),
+    network: "none",
+    readOnlyRoot: true,
+    dropAllCapabilities: true,
+    noNewPrivileges: true,
+    limits: {
+      ...DEFAULT_LIMITS,
+      timeoutMs: overrides.timeoutMs ?? DEFAULT_LIMITS.timeoutMs,
+      maxStdoutBytes: overrides.maxStdoutBytes ?? DEFAULT_LIMITS.maxStdoutBytes,
+      maxStderrBytes: overrides.maxStderrBytes ?? DEFAULT_LIMITS.maxStderrBytes,
+      memoryMb: overrides.memoryMb ?? DEFAULT_LIMITS.memoryMb,
+      cpus: overrides.cpus ?? DEFAULT_LIMITS.cpus,
+    },
+    workdir: assertSafeCwd(overrides.cwd),
+  };
+}
+
+const SECRET_ENV = /^(OMNIVIGIL_JWT|OMNIVIGIL_API_KEY|DATABASE_URL|AWS_|VAULT_|TOKEN|SECRET|PASSWORD|PRIVATE)/i;
+
+export function isolatedEnv(): NodeJS.ProcessEnv {
+  const path = process.env.OMNIVIGIL_TOOL_PATH ?? process.env.PATH ?? "";
+  const env: NodeJS.ProcessEnv = {
+    PATH: path,
+    LANG: "C",
+    LC_ALL: "C",
+    HOME: sandboxWorkRoot(),
+    TMPDIR: sandboxWorkRoot(),
+    NO_COLOR: "1",
+    PYTHONDONTWRITEBYTECODE: "1",
+  };
+  for (const [key, value] of Object.entries(process.env)) {
+    if (SECRET_ENV.test(key)) continue;
+    if (key.startsWith("OMNIVIGIL_SKIP") || key.startsWith("OMNIVIGIL_SANDBOX")) {
+      env[key] = value;
+    }
+  }
+  return env;
+}

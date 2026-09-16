@@ -1,0 +1,12 @@
+next-env.d.ts
+.next
+node_modules
+out
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+

@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: omnivigil-api
+  labels:
+    {{- include "omnivigil.labels" . | nindent 4 }}
+    app.kubernetes.io/name: omnivigil-api
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/name: omnivigil-api
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

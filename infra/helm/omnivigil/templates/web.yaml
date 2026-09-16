@@ -1,0 +1,88 @@
+{{- if .Values.web.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: omnivigil-web
+  labels:
+    {{- include "omnivigil.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+spec:
+  replicas: {{ .Values.web.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: omnivigil-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: omnivigil-web
+        app.kubernetes.io/component: web
+    spec:
+      serviceAccountName: omnivigil
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: web
+          image: "{{ .Values.web.image.repository }}:{{ .Values.web.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.web.service.port }}
+          env:
+            - name: NODE_ENV
+              value: production
+            - name: PORT
+              value: {{ .Values.web.service.port | quote }}
+            - name: OMNIVIGIL_PUBLIC_API_URL
+              value: {{ .Values.web.publicApiUrl | default "" | quote }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: omnivigil-web
+  labels:
+    {{- include "omnivigil.labels" . | nindent 4 }}
+    app.kubernetes.io/name: omnivigil-web
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: omnivigil-web
+  ports:
+    - name: http
+      port: {{ .Values.web.service.port }}
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: omnivigil-web
+  labels:
+    {{- include "omnivigil.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: omnivigil-web
+{{- end }}

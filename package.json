@@ -1,0 +1,28 @@
+{
+  "name": "omnivigil",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OmniVigil — ethical vulnerability intelligence for blockchain and traditional applications.",
+  "packageManager": "pnpm@11.17.0",
+  "engines": {
+    "node": ">=20.11.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "test": "turbo test",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @omnivigil/api prisma:migrate",
+    "db:generate": "pnpm --filter @omnivigil/api prisma:generate",
+    "generate-sbom": "node scripts/generate-sbom.mjs",
+    "dogfood": "pnpm --filter @omnivigil/blockchain-engine --filter @omnivigil/traditional-engine build && node scripts/dogfood-scan.mjs"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: omnivigil
+          POSTGRES_PASSWORD: omnivigil
+          POSTGRES_DB: omnivigil
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U omnivigil -d omnivigil"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://omnivigil:omnivigil@localhost:5433/omnivigil?schema=public
+      OMNIVIGIL_JWT_SECRET: ci-jwt-secret-must-be-at-least-32b
+      OMNIVIGIL_API_KEY_PEPPER: ci-pepper-secret-must-be-32bytes
+      OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "true"
+      OMNIVIGIL_SANDBOX_RUNTIME: process
+      OMNIVIGIL_SANDBOX_ALLOW_PROCESS: "true"
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+      - name: Apply database migrations
+        run: pnpm --filter @omnivigil/api prisma:deploy
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit and integration tests
+        run: pnpm test
+      - name: SBOM (CycloneDX + SPDX)
+        run: pnpm run generate-sbom
+      - name: Dogfood self-scan
+        run: pnpm dogfood
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom/

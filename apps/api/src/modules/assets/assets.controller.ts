@@ -1,0 +1,65 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
+import { ApiOperation, ApiTags } from "@nestjs/swagger";
+import {
+  createAssetSchema,
+  updateAssetSchema,
+  type AuthenticatedPrincipal,
+} from "@omnivigil/core";
+import { Auth } from "../../common/auth.decorator";
+import { CurrentUser } from "../../common/current-user.decorator";
+import { ZodPipe } from "../../common/zod-pipe";
+import { AssetsService } from "./assets.service";
+
+@ApiTags("assets")
+@Controller()
+export class AssetsController {
+  constructor(private readonly assets: AssetsService) {}
+
+  @Post("projects/:projectId/assets")
+  @Auth("asset:create")
+  @ApiOperation({ summary: "Register an asset under a project." })
+  create(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("projectId", new ParseUUIDPipe({ version: "4" })) projectId: string,
+    @Body(new ZodPipe(createAssetSchema)) body: unknown,
+  ) {
+    return this.assets.create(user, projectId, body);
+  }
+
+  @Get("projects/:projectId/assets")
+  @Auth("asset:read")
+  list(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("projectId", new ParseUUIDPipe({ version: "4" })) projectId: string,
+  ) {
+    return this.assets.list(user, projectId);
+  }
+
+  @Get("assets/:id")
+  @Auth("asset:read")
+  get(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.assets.get(user, id);
+  }
+
+  @Patch("assets/:id")
+  @Auth("asset:update")
+  update(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body(new ZodPipe(updateAssetSchema)) body: unknown,
+  ) {
+    return this.assets.update(user, id, body);
+  }
+
+  @Delete("assets/:id")
+  @Auth("asset:delete")
+  remove(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.assets.remove(user, id);
+  }
+}

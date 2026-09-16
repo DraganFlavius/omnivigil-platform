@@ -1,0 +1,28 @@
+/** Analyzer / decompiler binaries that may run inside the sandbox. Never a shell. */
+export const ALLOWED_ANALYZERS = [
+  "slither",
+  "aderyn",
+  "mythril",
+  "myth",
+  "halmos",
+  "heimdall",
+  "semgrep",
+  "codeql",
+  "trivy",
+  "checkov",
+  "nuclei",
+] as const;
+
+export type AllowedAnalyzer = (typeof ALLOWED_ANALYZERS)[number];
+
+const ALLOWED = new Set<string>(ALLOWED_ANALYZERS);
+
+export function basenameOf(command: string): string {
+  const normalized = command.replace(/\\/g, "/");
+  const base = normalized.split("/").pop() ?? normalized;
+  return base.replace(/\.exe$/i, "").toLowerCase();
+}
+
+export function isAllowedAnalyzer(command: string): boolean {
+  return ALLOWED.has(basenameOf(command));
+}

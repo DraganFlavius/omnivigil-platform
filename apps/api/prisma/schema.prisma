@@ -1,0 +1,538 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  owner
+  admin
+  analyst
+  viewer
+}
+
+enum TenantStatus {
+  active
+  suspended
+}
+
+enum ProjectStatus {
+  active
+  archived
+}
+
+enum AssetType {
+  contract
+  web_app
+  api
+  repository
+  infrastructure
+}
+
+enum ScanStatus {
+  queued
+  running
+  completed
+  failed
+  cancelled
+}
+
+enum ScanEngine {
+  blockchain
+  traditional
+  orchestrated
+}
+
+enum Severity {
+  critical
+  high
+  medium
+  low
+  info
+}
+
+enum FindingStatus {
+  open
+  confirmed
+  false_positive
+  remediated
+  accepted_risk
+}
+
+enum RemediationStatus {
+  planned
+  in_progress
+  completed
+  wont_fix
+}
+
+enum ReportStatus {
+  draft
+  generating
+  final
+  failed
+}
+
+enum ReportFormat {
+  json
+  markdown
+  pdf
+  sarif
+  csv
+}
+
+enum WorkflowTrigger {
+  api
+  git_push
+  git_pr
+  schedule
+  onchain
+}
+
+enum AlertChannel {
+  webhook
+  slack
+  pagerduty
+}
+
+model Tenant {
+  id        String       @id @default(uuid()) @db.Uuid
+  name      String       @db.VarChar(120)
+  slug      String       @unique @db.VarChar(63)
+  status    TenantStatus @default(active)
+  retentionDays Int      @default(365) @map("retention_days")
+  ssoConfig Json?        @map("sso_config")
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy String?      @map("created_by") @db.Uuid
+  updatedBy String?      @map("updated_by") @db.Uuid
+  deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  users          User[]
+  apiKeys        ApiKey[]
+  projects       Project[]
+  assets         Asset[]
+  scans          Scan[]
+  findings       Finding[]
+  attackPaths    AttackPath[]
+  reports        Report[]
+  remediations   Remediation[]
+  workflowRuns   WorkflowRun[]
+  auditEvents    AuditEvent[]
+  notificationChannels NotificationChannel[]
+  alerts         Alert[]
+  gitWebhooks    GitWebhookEndpoint[]
+  onChainWatches OnChainWatch[]
+  findingFeedback FindingFeedback[]
+  evidencePacks  EvidencePack[]
+
+  @@index([deletedAt])
+  @@map("tenants")
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  tenantId     String    @map("tenant_id") @db.Uuid
+  email        String    @db.VarChar(320)
+  passwordHash String    @map("password_hash")
+  name         String    @db.VarChar(120)
+  role         UserRole
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?   @map("created_by") @db.Uuid
+  updatedBy    String?   @map("updated_by") @db.Uuid
+  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  apiKeys      ApiKey[]
+  remediations Remediation[] @relation("RemediationOwner")
+
+  @@index([email])
+  @@index([tenantId])
+  @@index([tenantId, role])
+  @@map("users")
+}
+
+model ApiKey {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  name       String    @db.VarChar(80)
+  keyPrefix  String    @map("key_prefix") @db.VarChar(24)
+  keyHash    String    @unique @map("key_hash")
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(6)
+  expiresAt  DateTime? @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy  String?   @map("created_by") @db.Uuid
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedBy  String?   @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@index([userId])
+  @@map("api_keys")
+}
+
+model Project {
+  id          String        @id @default(uuid()) @db.Uuid
+  tenantId    String        @map("tenant_id") @db.Uuid
+  name        String        @db.VarChar(160)
+  description String?
+  status      ProjectStatus @default(active)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?       @map("created_by") @db.Uuid
+  updatedBy   String?       @map("updated_by") @db.Uuid
+  deletedAt   DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  assets      Asset[]
+  scans       Scan[]
+  findings    Finding[]
+  attackPaths AttackPath[]
+  reports     Report[]
+  workflowRuns WorkflowRun[]
+  gitWebhooks GitWebhookEndpoint[]
+  evidencePacks EvidencePack[]
+
+  @@index([tenantId, name])
+  @@index([tenantId, status])
+  @@map("projects")
+}
+
+model Asset {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  name        String    @db.VarChar(160)
+  description String?
+  type        AssetType
+  /// Type-specific configuration. Validated against @omnivigil/core schemas before write.
+  config      Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?   @map("created_by") @db.Uuid
+  updatedBy   String?   @map("updated_by") @db.Uuid
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  scans    Scan[]
+  findings Finding[]
+  onChainWatches OnChainWatch[]
+
+  @@index([tenantId, projectId])
+  @@index([tenantId, type])
+  @@map("assets")
+}
+
+/// Scans are an audit record and are not soft-deleted.
+model Scan {
+  id           String     @id @default(uuid()) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  projectId    String     @map("project_id") @db.Uuid
+  assetId      String?    @map("asset_id") @db.Uuid
+  engine       ScanEngine
+  status       ScanStatus @default(queued)
+  trigger      WorkflowTrigger @default(api)
+  priorityWeight Int          @default(5) @map("priority_weight")
+  errorMessage String?    @map("error_message")
+  startedAt    DateTime?  @map("started_at") @db.Timestamptz(6)
+  completedAt  DateTime?  @map("completed_at") @db.Timestamptz(6)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy    String?    @map("created_by") @db.Uuid
+  updatedBy    String?    @map("updated_by") @db.Uuid
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project  Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  asset    Asset?    @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  findings Finding[]
+  reports  Report[]
+  workflowRuns WorkflowRun[]
+  evidencePacks EvidencePack[]
+
+  @@index([tenantId, projectId])
+  @@index([tenantId, status])
+  @@map("scans")
+}
+
+/// Findings are retained for audit. Status changes, not deletes.
+model Finding {
+  id                       String        @id @default(uuid()) @db.Uuid
+  tenantId                 String        @map("tenant_id") @db.Uuid
+  projectId                String        @map("project_id") @db.Uuid
+  assetId                  String        @map("asset_id") @db.Uuid
+  scanId                   String        @map("scan_id") @db.Uuid
+  title                    String        @db.VarChar(240)
+  description              String
+  severity                 Severity
+  confidence               Int
+  cweIds                   String[]      @default([]) @map("cwe_ids")
+  swcIds                   String[]      @default([]) @map("swc_ids")
+  owaspCategories          String[]      @default([]) @map("owasp_categories")
+  location                 Json
+  impact                   String
+  recommendation           String
+  references               String[]      @default([])
+  evidence                 Json
+  falsePositiveProbability Int           @map("false_positive_probability")
+  exploitability           Int           @default(5)
+  impactScore              Int           @default(5) @map("impact_score")
+  assetCriticality         Int           @default(5) @map("asset_criticality")
+  priorityScore            Int           @default(13) @map("priority_score")
+  ownerAction              String        @default("") @map("owner_action")
+  patchSnippet             String?       @map("patch_snippet")
+  clusterKey               String?       @map("cluster_key")
+  complianceMappings       Json          @default("[]") @map("compliance_mappings")
+  status                   FindingStatus @default(open)
+  createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy                String?       @map("created_by") @db.Uuid
+  updatedBy                String?       @map("updated_by") @db.Uuid
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  asset        Asset         @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  scan         Scan          @relation(fields: [scanId], references: [id], onDelete: Restrict)
+  remediations Remediation[]
+  feedback     FindingFeedback[]
+
+  @@index([tenantId, severity])
+  @@index([tenantId, status])
+  @@index([tenantId, projectId])
+  @@index([tenantId, confidence])
+  @@index([scanId])
+  @@map("findings")
+}
+
+model AttackPath {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  title       String   @db.VarChar(240)
+  description String
+  severity    Severity
+  findingIds  String[] @map("finding_ids") @db.Uuid
+  nodes       Json
+  edges       Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+  updatedBy   String?  @map("updated_by") @db.Uuid
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, projectId])
+  @@map("attack_paths")
+}
+
+model Report {
+  id         String       @id @default(uuid()) @db.Uuid
+  tenantId   String       @map("tenant_id") @db.Uuid
+  projectId  String       @map("project_id") @db.Uuid
+  scanId     String?      @map("scan_id") @db.Uuid
+  title      String       @db.VarChar(240)
+  summary    String?
+  status     ReportStatus @default(draft)
+  format     ReportFormat
+  storageUri String?      @map("storage_uri")
+  body       String?
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy  String?      @map("created_by") @db.Uuid
+  updatedBy  String?      @map("updated_by") @db.Uuid
+  deletedAt  DateTime?    @map("deleted_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  scan    Scan?   @relation(fields: [scanId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, projectId])
+  @@map("reports")
+}
+
+model Remediation {
+  id          String             @id @default(uuid()) @db.Uuid
+  tenantId    String             @map("tenant_id") @db.Uuid
+  findingId   String             @map("finding_id") @db.Uuid
+  status      RemediationStatus  @default(planned)
+  summary     String
+  ownerUserId String?            @map("owner_user_id") @db.Uuid
+  dueAt       DateTime?          @map("due_at") @db.Timestamptz(6)
+  completedAt DateTime?          @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy   String?            @map("created_by") @db.Uuid
+  updatedBy   String?            @map("updated_by") @db.Uuid
+  deletedAt   DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  tenant  Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  finding Finding @relation(fields: [findingId], references: [id], onDelete: Restrict)
+  owner   User?   @relation("RemediationOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, findingId])
+  @@map("remediations")
+}
+
+model WorkflowRun {
+  id           String          @id @default(uuid()) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  projectId    String          @map("project_id") @db.Uuid
+  scanId       String          @map("scan_id") @db.Uuid
+  trigger      WorkflowTrigger
+  status       ScanStatus      @default(queued)
+  stages       Json
+  errorMessage String?         @map("error_message")
+  startedAt    DateTime?       @map("started_at") @db.Timestamptz(6)
+  completedAt  DateTime?       @map("completed_at") @db.Timestamptz(6)
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy    String?         @map("created_by") @db.Uuid
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  scan    Scan    @relation(fields: [scanId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, scanId])
+  @@map("workflow_runs")
+}
+
+model AuditEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(64)
+  entityType  String   @map("entity_type") @db.VarChar(64)
+  entityId    String?  @map("entity_id") @db.Uuid
+  metadata    Json
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, action])
+  @@map("audit_events")
+}
+
+model NotificationChannel {
+  id        String       @id @default(uuid()) @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  name      String       @db.VarChar(80)
+  channel   AlertChannel
+  targetUrl String       @map("target_url")
+  enabled   Boolean      @default(true)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy String?      @map("created_by") @db.Uuid
+  updatedBy String?      @map("updated_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  alerts Alert[]
+
+  @@index([tenantId])
+  @@map("notification_channels")
+}
+
+model Alert {
+  id           String       @id @default(uuid()) @db.Uuid
+  tenantId     String       @map("tenant_id") @db.Uuid
+  channelId    String?      @map("channel_id") @db.Uuid
+  channel      AlertChannel
+  title        String       @db.VarChar(240)
+  body         String
+  severity     Severity
+  delivered    Boolean      @default(false)
+  errorMessage String?      @map("error_message")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant  Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  channelRef NotificationChannel? @relation(fields: [channelId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, createdAt])
+  @@map("alerts")
+}
+
+model GitWebhookEndpoint {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  projectId    String   @map("project_id") @db.Uuid
+  provider     String   @db.VarChar(16)
+  name         String   @db.VarChar(80)
+  secretHash   String   @map("secret_hash")
+  secretPrefix String   @map("secret_prefix") @db.VarChar(12)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy    String?  @map("created_by") @db.Uuid
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, projectId])
+  @@map("git_webhook_endpoints")
+}
+
+model OnChainWatch {
+  id                String    @id @default(uuid()) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  assetId           String    @map("asset_id") @db.Uuid
+  lastBytecodeHash  String?   @map("last_bytecode_hash")
+  lastPolledAt      DateTime? @map("last_polled_at") @db.Timestamptz(6)
+  enabled           Boolean   @default(true)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy         String?   @map("created_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  asset  Asset  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, assetId])
+  @@map("on_chain_watches")
+}
+
+model FindingFeedback {
+  id                                 String         @id @default(uuid()) @db.Uuid
+  tenantId                           String         @map("tenant_id") @db.Uuid
+  findingId                          String         @map("finding_id") @db.Uuid
+  actorUserId                        String         @map("actor_user_id") @db.Uuid
+  decision                           String         @db.VarChar(32)
+  note                               String?
+  previousStatus                     FindingStatus  @map("previous_status")
+  previousConfidence                 Int            @map("previous_confidence")
+  previousFalsePositiveProbability   Int            @map("previous_false_positive_probability")
+  trainingExample                    Json           @map("training_example")
+  createdAt                          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  finding Finding @relation(fields: [findingId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, findingId])
+  @@index([tenantId, createdAt])
+  @@map("finding_feedback")
+}
+
+model EvidencePack {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  scanId      String?  @map("scan_id") @db.Uuid
+  title       String   @db.VarChar(240)
+  frameworks  String[] @default([])
+  sha256      String   @db.VarChar(64)
+  hmacSha256  String   @map("hmac_sha256") @db.VarChar(64)
+  body        Bytes
+  byteLength  Int      @map("byte_length")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy   String?  @map("created_by") @db.Uuid
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  scan    Scan?   @relation(fields: [scanId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, projectId])
+  @@map("evidence_packs")
+}

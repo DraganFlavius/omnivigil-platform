@@ -1,0 +1,74 @@
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from "@nestjs/common";
+import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { createApiKeySchema, createTenantSchema, loginSchema, oidcLoginSchema, type AuthenticatedPrincipal } from "@omnivigil/core";
+import { Auth } from "../../common/auth.decorator";
+import { CurrentUser } from "../../common/current-user.decorator";
+import { ZodPipe } from "../../common/zod-pipe";
+import { AuthService } from "./auth.service";
+
+@ApiTags("auth")
+@Controller("auth")
+export class AuthController {
+  constructor(private readonly auth: AuthService) {}
+
+  @Post("register")
+  @ApiOperation({ summary: "Create a tenant and its owner user, then issue a JWT." })
+  @ApiCreatedResponse({ description: "Tenant created." })
+  register(@Body(new ZodPipe(createTenantSchema)) body: unknown) {
+    return this.auth.register(body);
+  }
+
+  @Post("login")
+  @ApiOperation({ summary: "Authenticate with email and password." })
+  @ApiOkResponse({ description: "JWT issued." })
+  login(@Body(new ZodPipe(loginSchema)) body: unknown) {
+    return this.auth.login(body);
+  }
+
+  @Post("oidc")
+  @ApiOperation({ summary: "Exchange a tenant-scoped OIDC ID token for an OmniVigil JWT (JWKS verification is the IdP integration worker)." })
+  @ApiOkResponse({ description: "JWT issued." })
+  loginOidc(@Body(new ZodPipe(oidcLoginSchema)) body: unknown) {
+    return this.auth.loginOidc(body);
+  }
+
+  @Post("saml/acs")
+  @ApiOperation({ summary: "SAML 2.0 Assertion Consumer Service hook." })
+  samlAcs() {
+    return this.auth.samlAcs();
+  }
+
+  @Get("me")
+  @Auth("tenant:read")
+  @ApiOperation({ summary: "Return the authenticated principal." })
+  me(@CurrentUser() user: AuthenticatedPrincipal) {
+    return user;
+  }
+
+  @Post("api-keys")
+  @Auth("apikey:create")
+  @ApiOperation({ summary: "Create an API key. The raw secret is returned once." })
+  createApiKey(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body(new ZodPipe(createApiKeySchema)) body: unknown,
+  ) {
+    return this.auth.createApiKey(user, body);
+  }
+
+  @Get("api-keys")
+  @Auth("apikey:create")
+  @ApiOperation({ summary: "List API keys for the current user (prefix only)." })
+  listApiKeys(@CurrentUser() user: AuthenticatedPrincipal) {
+    return this.auth.listApiKeys(user);
+  }
+
+  @Delete("api-keys/:id")
+  @Auth("apikey:revoke")
+  @ApiOperation({ summary: "Revoke an API key." })
+  revokeApiKey(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.auth.revokeApiKey(user, id);
+  }
+}

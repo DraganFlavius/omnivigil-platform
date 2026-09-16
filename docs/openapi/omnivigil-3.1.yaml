@@ -1,0 +1,215 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: OmniVigil API
+  version: 0.1.0
+  description: >
+    Ethical vulnerability intelligence control plane. Findings are tenant-scoped
+    and reported to the asset owner only. This API never generates or executes exploits.
+    Live document: GET /openapi.json (OpenAPI 3.1 via Nest + toOpenApi31).
+servers:
+  - url: http://localhost:8080
+security:
+  - bearer: []
+  - apiKey: []
+tags:
+  - name: auth
+  - name: tenants
+  - name: projects
+  - name: assets
+  - name: scans
+  - name: findings
+  - name: reports
+  - name: evidence-packs
+  - name: dashboard
+  - name: audit
+  - name: ops
+  - name: health
+paths:
+  /health:
+    get:
+      tags: [health]
+      security: []
+      summary: Liveness probe
+      responses:
+        "200": { description: ok }
+  /ready:
+    get:
+      tags: [health]
+      security: []
+      summary: Readiness probe
+      responses:
+        "200": { description: ready }
+  /openapi.json:
+    get:
+      tags: [health]
+      security: []
+      summary: OpenAPI 3.1 document
+      responses:
+        "200": { description: OpenAPI 3.1 JSON }
+  /v1/auth/register:
+    post:
+      tags: [auth]
+      security: []
+      summary: Create tenant and owner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTenant" }
+      responses:
+        "201": { description: created }
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      security: []
+      summary: Password login
+      responses:
+        "200": { description: JWT }
+  /v1/scans:
+    post:
+      tags: [scans]
+      summary: Enqueue blockchain, traditional, or orchestrated scan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateScan" }
+      responses:
+        "201": { description: queued }
+        "429": { description: rate limited }
+    get:
+      tags: [scans]
+      summary: List scans
+      responses:
+        "200": { description: page }
+  /v1/findings:
+    get:
+      tags: [findings]
+      summary: List findings ranked by priority
+      responses:
+        "200": { description: page }
+  /v1/findings/{id}:
+    get:
+      tags: [findings]
+      summary: Finding detail including compliance mappings
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { description: finding }
+  /v1/findings/{id}/feedback:
+    get:
+      tags: [findings]
+      summary: List triage events
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": { description: feedback rows }
+    patch:
+      tags: [findings]
+      summary: Confirm, mark false positive, or mitigated
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FindingFeedback" }
+      responses:
+        "200": { description: updated finding }
+  /v1/evidence-packs:
+    post:
+      tags: [evidence-packs]
+      summary: Build signed ZIP evidence pack (SOC2, ISO27001, ASVS, MiCA)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateEvidencePack" }
+      responses:
+        "201": { description: metadata }
+    get:
+      tags: [evidence-packs]
+      summary: List evidence packs
+      responses:
+        "200": { description: page }
+  /v1/evidence-packs/{id}/download:
+    get:
+      tags: [evidence-packs]
+      summary: Download signed ZIP
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: application/zip
+          content:
+            application/zip:
+              schema: { type: string, contentEncoding: base64 }
+  /v1/reports:
+    post:
+      tags: [reports]
+      summary: Compile owner-only report
+      responses:
+        "201": { description: report }
+    get:
+      tags: [reports]
+      summary: List reports
+      responses:
+        "200": { description: page }
+  /v1/dashboard:
+    get:
+      tags: [dashboard]
+      summary: Severity mix, attack paths, workflow timeline
+      responses:
+        "200": { description: dashboard }
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    apiKey:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    CreateTenant:
+      type: object
+      required: [name, slug, ownerName, ownerEmail, ownerPassword]
+      properties:
+        name: { type: string }
+        slug: { type: string }
+        ownerName: { type: string }
+        ownerEmail: { type: string, format: email }
+        ownerPassword: { type: string, minLength: 12 }
+    CreateScan:
+      type: object
+      required: [projectId, engine]
+      properties:
+        projectId: { type: string, format: uuid }
+        assetId: { type: ["string", "null"], format: uuid }
+        engine: { type: string, enum: [blockchain, traditional, orchestrated] }
+        trigger: { type: string, enum: [api, git_push, git_pr, schedule, onchain] }
+        priorityWeight: { type: integer, minimum: 1, maximum: 10 }
+    FindingFeedback:
+      type: object
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [confirm, false_positive, mitigated] }
+        note: { type: ["string", "null"] }
+    CreateEvidencePack:
+      type: object
+      required: [projectId]
+      properties:
+        projectId: { type: string, format: uuid }
+        scanId: { type: ["string", "null"], format: uuid }
+        title: { type: string }
+        frameworks:
+          type: array
+          items: { type: string, enum: [soc2, iso27001, asvs, mica] }

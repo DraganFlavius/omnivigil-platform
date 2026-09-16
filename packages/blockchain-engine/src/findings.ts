@@ -1,0 +1,77 @@
+import type { FindingLocation, Severity } from "@omnivigil/core";
+import { catalogEntry } from "./catalog.js";
+import { clamp } from "./confidence.js";
+import type { EngineFindingDraft, EngineId } from "./types.js";
+
+export interface FindingInit {
+  detectorId: string;
+  location: FindingLocation;
+  evidence?: Record<string, unknown>;
+  engines?: EngineId[];
+  title?: string;
+  description?: string;
+  impact?: string;
+  recommendation?: string;
+  severity?: Severity;
+  confidence?: number;
+  functionName?: string;
+  snippet?: string;
+}
+
+export function makeFinding(init: FindingInit): EngineFindingDraft {
+  const meta = catalogEntry(init.detectorId);
+  const confidence = clamp(init.confidence ?? meta.defaultConfidence);
+  return {
+    detectorId: init.detectorId,
+    title: init.title ?? meta.name,
+    description: init.description ?? meta.summary,
+    severity: init.severity ?? meta.defaultSeverity,
+    confidence,
+    cweIds: [...meta.cweIds],
+    swcIds: [...meta.swcIds],
+    owaspCategories: [...meta.owasp],
+    location: init.location,
+    impact: init.impact ?? meta.summary,
+    recommendation:
+      init.recommendation ??
+      "Remediate the weakness and add owner-run invariant tests. OmniVigil does not generate exploits.",
+    references: [...meta.references],
+    falsePositiveProbability: clamp(100 - confidence),
+    engines: init.engines ?? ["omnivigil-static"],
+    evidence: {
+      detectorId: init.detectorId,
+      functionName: init.functionName,
+      snippet: init.snippet,
+      ...init.evidence,
+    },
+  };
+}
+
+export function sourceLoc(
+  filePath: string,
+  startLine: number,
+  endLine: number,
+): FindingLocation {
+  return {
+    kind: "source",
+    filePath,
+    startLine: Math.max(1, startLine),
+    endLine: Math.max(startLine, endLine),
+  };
+}
+
+export function contractLoc(
+  chainId: number,
+  address: string,
+  functionSelector?: string,
+): FindingLocation {
+  const loc: FindingLocation = {
+    kind: "contract",
+    chainId,
+    address: address.toLowerCase() as `0x${string}`,
+  };
+  if (functionSelector) {
+    return { ...loc, functionSelector };
+  }
+  return loc;
+}

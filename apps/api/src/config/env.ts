@@ -1,0 +1,41 @@
+import { z } from "zod";
+
+export const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  OMNIVIGIL_HTTP_HOST: z.string().default("0.0.0.0"),
+  OMNIVIGIL_HTTP_PORT: z.coerce.number().int().min(1).max(65535).default(8080),
+  OMNIVIGIL_LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+  OMNIVIGIL_CORS_ORIGINS: z.string().default("http://localhost:3000"),
+  DATABASE_URL: z.string().min(1),
+  OMNIVIGIL_JWT_SECRET: z.string().min(32),
+  OMNIVIGIL_JWT_ISSUER: z.string().min(1).default("omnivigil"),
+  OMNIVIGIL_JWT_AUDIENCE: z.string().min(1).default("omnivigil-api"),
+  OMNIVIGIL_JWT_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  OMNIVIGIL_API_KEY_PEPPER: z.string().min(32),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional().default(""),
+  OTEL_SERVICE_NAME: z.string().optional().default("omnivigil-api"),
+  OMNIVIGIL_SECRETS_PROVIDER: z.enum(["env", "vault", "aws"]).optional().default("env"),
+  OMNIVIGIL_JWT_SECRET_REF: z.string().optional().default(""),
+  OMNIVIGIL_API_KEY_PEPPER_REF: z.string().optional().default(""),
+  OMNIVIGIL_SANDBOX_RUNTIME: z.enum(["process", "gvisor", "firecracker"]).optional().default("process"),
+  OMNIVIGIL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).optional().default(4),
+  OMNIVIGIL_RATE_LIMIT_TENANT_PER_MIN: z.coerce.number().int().positive().optional().default(300),
+  OMNIVIGIL_RATE_LIMIT_USER_PER_MIN: z.coerce.number().int().positive().optional().default(120),
+  OMNIVIGIL_RATE_LIMIT_IP_PER_MIN: z.coerce.number().int().positive().optional().default(60),
+  OMNIVIGIL_RATE_LIMIT_SCAN_PER_MIN: z.coerce.number().int().positive().optional().default(20),
+  OMNIVIGIL_EVIDENCE_HMAC_KEY: z.string().min(32).optional(),
+  OMNIVIGIL_EVIDENCE_HMAC_KEY_REF: z.string().optional().default(""),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function loadEnv(raw: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid environment configuration: ${issues}`);
+  }
+  return parsed.data;
+}

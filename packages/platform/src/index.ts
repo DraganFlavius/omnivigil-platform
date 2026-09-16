@@ -1,0 +1,10 @@
+export { AnalysisCache, sharedAnalysisCache } from "./cache.js";
+export { PriorityQueue, scanPriority } from "./queue.js";
+export { WorkerPool } from "./workers.js";
+export { RateLimiter, sharedRateLimiter, DEFAULT_RATE_LIMITS } from "./rate-limit.js";
+export { generateSbomFromLockfile, generateSbomFromWorkspace } from "./sbom.js";
+export type { CacheNamespace } from "./cache.js";
+export type { PrioritizedJob } from "./queue.js";
+export type { PoolTask, PoolResult } from "./workers.js";
+export type { RateLimitDecision, RateLimitConfig } from "./rate-limit.js";
+export type { GeneratedSbom, SbomComponent } from "./sbom.js";

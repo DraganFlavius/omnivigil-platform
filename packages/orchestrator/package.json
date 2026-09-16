@@ -1,0 +1,41 @@
+{
+  "name": "@omnivigil/orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scan workflow engine: ingest, parallel engines, correlation, AI refine, attack graphs, reports, webhooks, on-chain watches, alerts.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    }
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsup",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@omnivigil/ai-agents": "workspace:*",
+    "@omnivigil/core": "workspace:*",
+    "@omnivigil/correlation": "workspace:*",
+    "@omnivigil/reporting": "workspace:*",
+    "@omnivigil/platform": "workspace:*",
+    "@omnivigil/compliance": "workspace:*",
+    "@omnivigil/feedback": "workspace:*"
+  },
+  "devDependencies": {
+    "@omnivigil/blockchain-engine": "workspace:*",
+    "@omnivigil/traditional-engine": "workspace:*",
+    "@types/node": "^22.15.21",
+    "tsup": "^8.5.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.1"
+  }
+}

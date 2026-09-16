@@ -1,0 +1,72 @@
+replicaCount: 2
+
+image:
+  repository: omnivigil/api
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+web:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: omnivigil/web
+    tag: "0.1.0"
+  service:
+    port: 3000
+  publicApiUrl: ""
+
+migrateJob:
+  enabled: true
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+
+env:
+  NODE_ENV: production
+  OMNIVIGIL_HTTP_HOST: 0.0.0.0
+  OMNIVIGIL_HTTP_PORT: "8080"
+  OTEL_SERVICE_NAME: omnivigil-api
+  OMNIVIGIL_SANDBOX_RUNTIME: gvisor
+  OMNIVIGIL_SECRETS_PROVIDER: vault
+  OMNIVIGIL_WORKER_CONCURRENCY: "4"
+  OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "false"
+
+secretName: omnivigil-api
+
+probes:
+  livenessPath: /health
+  readinessPath: /ready
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+pdb:
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
+  postgresCidr: 10.0.0.0/8
+  vaultCidr: 10.0.0.0/8
+  ingressNamespace: ""
+
+runtimeClassName: ""

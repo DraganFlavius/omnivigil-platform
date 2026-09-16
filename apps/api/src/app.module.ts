@@ -1,0 +1,77 @@
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { LoggerModule } from "nestjs-pino";
+import { loadEnv } from "./config/env";
+import { AssetsModule } from "./modules/assets/assets.module";
+import { AuditModule } from "./modules/audit/audit.module";
+import { AuthModule } from "./modules/auth/auth.module";
+import { DashboardModule } from "./modules/dashboard/dashboard.module";
+import { FindingsModule } from "./modules/findings/findings.module";
+import { HealthModule } from "./modules/health/health.module";
+import { OpsModule } from "./modules/ops/ops.module";
+import { ProjectsModule } from "./modules/projects/projects.module";
+import { ReportsModule } from "./modules/reports/reports.module";
+import { ScansModule } from "./modules/scans/scans.module";
+import { TenantsModule } from "./modules/tenants/tenants.module";
+import { PrismaModule } from "./prisma/prisma.module";
+import { APP_INTERCEPTOR } from "@nestjs/core";
+import { RateLimiter } from "@omnivigil/platform";
+import { EvidencePacksModule } from "./modules/evidence/evidence-packs.module";
+import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: [".env", "../../.env"],
+      validate: (raw) => loadEnv(raw),
+    }),
+    LoggerModule.forRoot({
+      pinoHttp: {
+        level: process.env.OMNIVIGIL_LOG_LEVEL ?? "info",
+        genReqId: (req) => {
+          const header = req.headers["x-request-id"];
+          return typeof header === "string" ? header : crypto.randomUUID();
+        },
+        redact: {
+          paths: ["req.headers.authorization", "req.headers[\"x-api-key\"]"],
+          censor: "[redacted]",
+        },
+        transport:
+          process.env.NODE_ENV === "production"
+            ? undefined
+            : { target: "pino-pretty", options: { singleLine: true } },
+      },
+    }),
+    PrismaModule,
+    AuthModule,
+    TenantsModule,
+    ProjectsModule,
+    AssetsModule,
+    ScansModule,
+    FindingsModule,
+    ReportsModule,
+    DashboardModule,
+    AuditModule,
+    OpsModule,
+    HealthModule,
+    EvidencePacksModule,
+  ],
+  providers: [
+    {
+      provide: RateLimiter,
+      useFactory: () =>
+        new RateLimiter({
+          tenantPerMinute: Number(process.env.OMNIVIGIL_RATE_LIMIT_TENANT_PER_MIN ?? 300),
+          userPerMinute: Number(process.env.OMNIVIGIL_RATE_LIMIT_USER_PER_MIN ?? 120),
+          ipPerMinute: Number(process.env.OMNIVIGIL_RATE_LIMIT_IP_PER_MIN ?? 60),
+          scanCreatePerMinute: Number(process.env.OMNIVIGIL_RATE_LIMIT_SCAN_PER_MIN ?? 20),
+        }),
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: RateLimitInterceptor,
+    },
+  ],
+})
+export class AppModule {}

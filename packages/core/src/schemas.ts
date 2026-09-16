@@ -1,0 +1,388 @@
+import { z } from "zod";
+import { MAX_CONFIDENCE, MIN_CONFIDENCE } from "./constants.js";
+import {
+  ASSET_TYPES,
+  COMPLIANCE_FRAMEWORKS,
+  CONTRACT_VMS,
+  FEEDBACK_DECISIONS,
+  FINDING_STATUSES,
+  PROJECT_STATUSES,
+  REMEDIATION_STATUSES,
+  REPORT_FORMATS,
+  REPORT_STATUSES,
+  SCAN_ENGINES,
+  SCAN_STATUSES,
+  SEVERITIES,
+  SSO_PROVIDERS,
+  TENANT_STATUSES,
+  USER_ROLES,
+  WORKFLOW_TRIGGERS,
+} from "./enums.js";
+import { assertPublicHttpUrl, assertRepositoryUrl, sanitizeSourceMap } from "./input-guard.js";
+
+export const uuidSchema = z.string().uuid();
+
+export const slugSchema = z
+  .string()
+  .min(3)
+  .max(63)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug must be lowercase kebab-case");
+
+export const confidenceSchema = z
+  .number()
+  .int()
+  .min(MIN_CONFIDENCE)
+  .max(MAX_CONFIDENCE);
+
+export const evmAddressSchema = z
+  .string()
+  .regex(/^0x[a-fA-F0-9]{40}$/, "must be a 20-byte 0x-prefixed address");
+
+export const functionSelectorSchema = z
+  .string()
+  .regex(/^0x[a-fA-F0-9]{8}$/, "must be a 4-byte 0x-prefixed selector");
+
+const httpUrlSchema = z.string().max(2048).superRefine((value, ctx) => {
+  try {
+    assertPublicHttpUrl(value);
+  } catch (error) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: error instanceof Error ? error.message : "invalid url",
+    });
+  }
+});
+
+const repositoryUrlSchema = z.string().max(2048).superRefine((value, ctx) => {
+  try {
+    assertRepositoryUrl(value);
+  } catch (error) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: error instanceof Error ? error.message : "invalid repository url",
+    });
+  }
+});
+
+export const sourceLocationSchema = z.object({
+  kind: z.literal("source"),
+  filePath: z.string().min(1).max(1024).refine((p) => !p.includes("..") && !p.startsWith("/")),
+  startLine: z.number().int().positive(),
+  endLine: z.number().int().positive(),
+});
+
+export const contractLocationSchema = z.object({
+  kind: z.literal("contract"),
+  chainId: z.number().int().positive(),
+  address: evmAddressSchema,
+  functionSelector: functionSelectorSchema.optional(),
+});
+
+export const findingLocationSchema = z
+  .discriminatedUnion("kind", [sourceLocationSchema, contractLocationSchema])
+  .superRefine((loc, ctx) => {
+    if (loc.kind === "source" && loc.endLine < loc.startLine) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "endLine must be greater than or equal to startLine",
+        path: ["endLine"],
+      });
+    }
+  });
+
+export const contractVmSchema = z.enum(CONTRACT_VMS);
+
+const hexBytecodeSchema = z
+  .string()
+  .max(8_000_000)
+  .regex(/^(0x)?[a-fA-F0-9]*$/, "bytecode must be hex");
+
+export const contractAssetConfigSchema = z
+  .object({
+    chainId: z.number().int().positive(),
+    address: z.string().trim().min(1).max(128),
+    compiler: z.string().max(64).optional(),
+    sourceLocator: httpUrlSchema.optional(),
+    sources: z
+      .record(z.string().max(1_500_000))
+      .refine((files) => Object.keys(files).length <= 40, {
+        message: "at most 40 source files",
+      })
+      .transform((files) => sanitizeSourceMap(files))
+      .optional(),
+    bytecode: hexBytecodeSchema.optional(),
+    rpcUrl: httpUrlSchema.optional(),
+    vm: contractVmSchema.optional(),
+    criticality: z.number().int().min(1).max(10).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const vm = value.vm ?? "evm";
+    if (vm === "evm" && !/^0x[a-fA-F0-9]{40}$/.test(value.address)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "must be a 20-byte 0x-prefixed address",
+        path: ["address"],
+      });
+    }
+  });
+
+export const sourceFilesSchema = z
+  .record(z.string().max(1_500_000))
+  .refine((files) => Object.keys(files).length <= 40, {
+    message: "at most 40 source files",
+  })
+  .transform((files) => sanitizeSourceMap(files));
+
+export const webAppAssetConfigSchema = z.object({
+  baseUrl: httpUrlSchema,
+  environment: z.enum(["production", "staging", "development"]),
+  sources: sourceFilesSchema.optional(),
+  criticality: z.number().int().min(1).max(10).optional(),
+});
+
+export const apiAssetConfigSchema = z.object({
+  baseUrl: httpUrlSchema,
+  openApiUrl: httpUrlSchema.optional(),
+  openApiDocument: z.string().max(1_500_000).optional(),
+  graphqlSdl: z.string().max(1_500_000).optional(),
+  sources: sourceFilesSchema.optional(),
+  criticality: z.number().int().min(1).max(10).optional(),
+});
+
+export const repositoryAssetConfigSchema = z.object({
+  url: repositoryUrlSchema,
+  defaultBranch: z
+    .string()
+    .min(1)
+    .max(128)
+    .regex(/^[A-Za-z0-9._/-]+$/, "illegal branch name"),
+  provider: z.enum(["github", "gitlab", "bitbucket", "other"]),
+  sources: sourceFilesSchema.optional(),
+  userStories: z.string().max(100_000).optional(),
+  documentation: z.string().max(200_000).optional(),
+  criticality: z.number().int().min(1).max(10).optional(),
+});
+
+export const infrastructureAssetConfigSchema = z.object({
+  provider: z.enum(["aws", "gcp", "azure", "kubernetes", "other"]),
+  identifier: z.string().min(1).max(256).regex(/^[A-Za-z0-9._:/-]+$/),
+  region: z
+    .string()
+    .max(64)
+    .regex(/^[A-Za-z0-9-]*$/)
+    .optional(),
+  sources: sourceFilesSchema.optional(),
+  criticality: z.number().int().min(1).max(10).optional(),
+});
+
+export const assetConfigSchemaByType = {
+  contract: contractAssetConfigSchema,
+  web_app: webAppAssetConfigSchema,
+  api: apiAssetConfigSchema,
+  repository: repositoryAssetConfigSchema,
+  infrastructure: infrastructureAssetConfigSchema,
+} as const;
+
+export const createTenantSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  slug: slugSchema,
+  ownerName: z.string().trim().min(1).max(120),
+  ownerEmail: z.string().email().max(320),
+  ownerPassword: z.string().min(12).max(128),
+});
+
+export const updateTenantSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120).optional(),
+    status: z.enum(TENANT_STATUSES).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "at least one field is required",
+  });
+
+export const loginSchema = z.object({
+  email: z.string().email().max(320),
+  password: z.string().min(1).max(128),
+});
+
+export const createApiKeySchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  expiresAt: z.string().datetime().optional(),
+});
+
+export const createProjectSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  description: z.string().max(4000).optional(),
+});
+
+export const updateProjectSchema = z
+  .object({
+    name: z.string().trim().min(1).max(160).optional(),
+    description: z.string().max(4000).nullable().optional(),
+    status: z.enum(PROJECT_STATUSES).optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "at least one field is required",
+  });
+
+export const createAssetSchema = z.discriminatedUnion("type", [
+  z.object({
+    name: z.string().trim().min(1).max(160),
+    description: z.string().max(4000).optional(),
+    type: z.literal("contract"),
+    config: contractAssetConfigSchema,
+  }),
+  z.object({
+    name: z.string().trim().min(1).max(160),
+    description: z.string().max(4000).optional(),
+    type: z.literal("web_app"),
+    config: webAppAssetConfigSchema,
+  }),
+  z.object({
+    name: z.string().trim().min(1).max(160),
+    description: z.string().max(4000).optional(),
+    type: z.literal("api"),
+    config: apiAssetConfigSchema,
+  }),
+  z.object({
+    name: z.string().trim().min(1).max(160),
+    description: z.string().max(4000).optional(),
+    type: z.literal("repository"),
+    config: repositoryAssetConfigSchema,
+  }),
+  z.object({
+    name: z.string().trim().min(1).max(160),
+    description: z.string().max(4000).optional(),
+    type: z.literal("infrastructure"),
+    config: infrastructureAssetConfigSchema,
+  }),
+]);
+
+export const updateAssetSchema = z
+  .object({
+    name: z.string().trim().min(1).max(160).optional(),
+    description: z.string().max(4000).nullable().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "at least one field is required",
+  });
+
+export const createScanSchema = z.object({
+  projectId: uuidSchema,
+  assetId: uuidSchema.optional(),
+  engine: z.enum(SCAN_ENGINES),
+  trigger: z.enum(WORKFLOW_TRIGGERS).optional(),
+  /** Queue weight 1–10. Higher values pre-empt routine scans. */
+  priorityWeight: z.number().int().min(1).max(10).optional(),
+});
+
+export const listScansQuerySchema = z.object({
+  projectId: uuidSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const createReportSchema = z.object({
+  projectId: uuidSchema,
+  scanId: uuidSchema.optional(),
+  title: z.string().trim().min(1).max(240).optional(),
+  format: z.enum(REPORT_FORMATS).default("markdown"),
+});
+
+export const listReportsQuerySchema = z.object({
+  projectId: uuidSchema.optional(),
+  scanId: uuidSchema.optional(),
+  format: z.enum(REPORT_FORMATS).optional(),
+});
+
+export const dashboardQuerySchema = z.object({
+  projectId: uuidSchema.optional(),
+});
+
+export const ssoConfigSchema = z.object({
+  provider: z.enum(SSO_PROVIDERS),
+  oidcIssuer: z.string().url().optional(),
+  oidcClientId: z.string().min(1).max(256).optional(),
+  oidcAudience: z.string().min(1).max(256).optional(),
+  samlEntityId: z.string().min(1).max(256).optional(),
+  samlMetadataUrl: z.string().url().optional(),
+  samlAcsPath: z.string().min(1).max(256).optional(),
+});
+
+export const updateTenantSettingsSchema = z
+  .object({
+    retentionDays: z.number().int().min(30).max(3650).optional(),
+    ssoConfig: ssoConfigSchema.nullable().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, {
+    message: "at least one field is required",
+  });
+
+export const oidcLoginSchema = z.object({
+  tenantSlug: slugSchema,
+  idToken: z.string().min(16).max(16_000),
+});
+
+export const createNotificationChannelSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  channel: z.enum(["webhook", "slack", "pagerduty"]),
+  targetUrl: httpUrlSchema,
+});
+
+export const createGitWebhookSchema = z.object({
+  projectId: uuidSchema,
+  provider: z.enum(["github", "gitlab"]),
+  name: z.string().trim().min(1).max(80),
+});
+
+export const createOnChainWatchSchema = z.object({
+  assetId: uuidSchema,
+});
+
+export const listAuditQuerySchema = z.object({
+  action: z.string().min(1).max(64).optional(),
+  entityType: z.string().min(1).max(64).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const listFindingsQuerySchema = z.object({
+  projectId: uuidSchema.optional(),
+  assetId: uuidSchema.optional(),
+  scanId: uuidSchema.optional(),
+  severity: z.enum(SEVERITIES).optional(),
+  status: z.enum(FINDING_STATUSES).optional(),
+  confidenceMin: z.coerce.number().int().min(0).max(100).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const findingFeedbackSchema = z.object({
+  decision: z.enum(FEEDBACK_DECISIONS),
+  note: z.string().trim().max(4000).optional(),
+});
+
+export const createEvidencePackSchema = z.object({
+  projectId: uuidSchema,
+  scanId: uuidSchema.optional(),
+  title: z.string().trim().min(1).max(240).optional(),
+  frameworks: z.array(z.enum(COMPLIANCE_FRAMEWORKS)).min(1).max(4).optional(),
+});
+
+export const listEvidencePacksQuerySchema = z.object({
+  projectId: uuidSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+export const userRoleSchema = z.enum(USER_ROLES);
+export const tenantStatusSchema = z.enum(TENANT_STATUSES);
+export const projectStatusSchema = z.enum(PROJECT_STATUSES);
+export const assetTypeSchema = z.enum(ASSET_TYPES);
+export const scanStatusSchema = z.enum(SCAN_STATUSES);
+export const scanEngineSchema = z.enum(SCAN_ENGINES);
+export const severitySchema = z.enum(SEVERITIES);
+export const findingStatusSchema = z.enum(FINDING_STATUSES);
+export const remediationStatusSchema = z.enum(REMEDIATION_STATUSES);
+export const reportStatusSchema = z.enum(REPORT_STATUSES);
+export const reportFormatSchema = z.enum(REPORT_FORMATS);

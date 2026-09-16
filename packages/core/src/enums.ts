@@ -1,0 +1,124 @@
+/**
+ * Canonical enumerations for OmniVigil.
+ * JSON/HTTP use these camelCase TypeScript names; PostgreSQL stores snake_case via Prisma @map.
+ */
+
+export const USER_ROLES = ["owner", "admin", "analyst", "viewer"] as const;
+export type UserRole = (typeof USER_ROLES)[number];
+
+export const TENANT_STATUSES = ["active", "suspended"] as const;
+export type TenantStatus = (typeof TENANT_STATUSES)[number];
+
+export const PROJECT_STATUSES = ["active", "archived"] as const;
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+
+export const ASSET_TYPES = [
+  "contract",
+  "web_app",
+  "api",
+  "repository",
+  "infrastructure",
+] as const;
+export type AssetType = (typeof ASSET_TYPES)[number];
+
+export const CONTRACT_VMS = ["evm", "solana", "sui", "aptos"] as const;
+export type ContractVm = (typeof CONTRACT_VMS)[number];
+
+export const SCAN_STATUSES = [
+  "queued",
+  "running",
+  "completed",
+  "failed",
+  "cancelled",
+] as const;
+export type ScanStatus = (typeof SCAN_STATUSES)[number];
+
+export const SCAN_ENGINES = ["blockchain", "traditional", "orchestrated"] as const;
+export type ScanEngine = (typeof SCAN_ENGINES)[number];
+
+export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
+export type Severity = (typeof SEVERITIES)[number];
+
+export const FINDING_STATUSES = [
+  "open",
+  "confirmed",
+  "false_positive",
+  "remediated",
+  "accepted_risk",
+] as const;
+export type FindingStatus = (typeof FINDING_STATUSES)[number];
+
+export const REMEDIATION_STATUSES = [
+  "planned",
+  "in_progress",
+  "completed",
+  "wont_fix",
+] as const;
+export type RemediationStatus = (typeof REMEDIATION_STATUSES)[number];
+
+export const REPORT_STATUSES = ["draft", "generating", "final", "failed"] as const;
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+
+export const REPORT_FORMATS = ["json", "markdown", "pdf", "sarif", "csv"] as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
+
+export const WORKFLOW_STAGES = [
+  "ingest",
+  "engines",
+  "deduplicate",
+  "ai_refine",
+  "attack_graph",
+  "compliance",
+  "report",
+] as const;
+export type WorkflowStage = (typeof WORKFLOW_STAGES)[number];
+
+export const WORKFLOW_TRIGGERS = ["api", "git_push", "git_pr", "schedule", "onchain"] as const;
+export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
+
+export const ALERT_CHANNELS = ["webhook", "slack", "pagerduty"] as const;
+export type AlertChannel = (typeof ALERT_CHANNELS)[number];
+
+export const SSO_PROVIDERS = ["none", "oidc", "saml"] as const;
+export type SsoProvider = (typeof SSO_PROVIDERS)[number];
+
+export const AUDIT_ACTIONS = [
+  "scan.create",
+  "scan.complete",
+  "scan.fail",
+  "finding.update",
+  "finding.feedback",
+  "report.create",
+  "report.export",
+  "evidence.export",
+  "webhook.ingest",
+  "alert.emit",
+  "settings.update",
+  "sso.login",
+  "retention.purge",
+  "secrets.rotate",
+] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const COMPLIANCE_FRAMEWORKS = ["soc2", "iso27001", "asvs", "mica"] as const;
+export type ComplianceFramework = (typeof COMPLIANCE_FRAMEWORKS)[number];
+
+export const FEEDBACK_DECISIONS = ["confirm", "false_positive", "mitigated"] as const;
+export type FeedbackDecision = (typeof FEEDBACK_DECISIONS)[number];
+
+export const SANDBOX_RUNTIMES = ["process", "gvisor", "firecracker"] as const;
+export type SandboxRuntime = (typeof SANDBOX_RUNTIMES)[number];
+
+export const SECRET_PROVIDERS = ["env", "vault", "aws"] as const;
+export type SecretProviderName = (typeof SECRET_PROVIDERS)[number];
+
+export const SBOM_FORMATS = ["cyclonedx", "spdx"] as const;
+export type SbomFormat = (typeof SBOM_FORMATS)[number];
+
+export const SEVERITY_RANK: Record<Severity, number> = {
+  critical: 5,
+  high: 4,
+  medium: 3,
+  low: 2,
+  info: 1,
+};
