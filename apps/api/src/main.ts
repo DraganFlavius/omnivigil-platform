@@ -12,10 +12,18 @@ import { AppModule } from "./app.module";
 import { AppExceptionFilter } from "./common/http-exception.filter";
 import { hydrateSecretsFromManager } from "./common/secrets-bootstrap";
 import type { Env } from "./config/env";
+import { loadEnv } from "./config/env";
+import {
+  assertProductionIdentityFromEnv,
+  assertProductionRoleLiveIfRequired,
+} from "./config/production-guard";
 import { toOpenApi31 } from "./openapi-31";
+import { PrismaService } from "./prisma/prisma.service";
 
 async function bootstrap(): Promise<void> {
   await hydrateSecretsFromManager();
+  const env = loadEnv();
+  assertProductionIdentityFromEnv(env);
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
     rawBody: true,
@@ -110,6 +118,7 @@ async function bootstrap(): Promise<void> {
 
   const host = config.get("OMNIVIGIL_HTTP_HOST", { infer: true });
   const port = config.get("OMNIVIGIL_HTTP_PORT", { infer: true });
+  await assertProductionRoleLiveIfRequired(env, app.get(PrismaService));
   await app.listen(port, host);
   Logger.log(`OmniVigil API listening on http://${host}:${port}`, "Bootstrap");
 }

@@ -51,6 +51,9 @@ resource "aws_secretsmanager_secret" "app" {
 resource "aws_secretsmanager_secret_version" "app" {
   secret_id = aws_secretsmanager_secret.app.id
   secret_string = jsonencode({
+    # Serving API/worker MUST use LOGIN role omnivigil_app (NOBYPASSRLS, not SUPERUSER / not table owner).
+    # Example: postgresql://omnivigil_app:<pwd>@<host>:5432/omnivigil?schema=public
+    # var.rds_username is the RDS master (migrations only). Do not copy it into the serving DATABASE_URL.
     DATABASE_URL                    = "postgresql://${var.rds_username}:${var.database_password}@${var.rds_endpoint}:${var.rds_port}/${var.rds_database_name}?schema=public"
     REDIS_URL                       = "rediss://${var.redis_primary_endpoint}:6379"
     OMNIVIGIL_JWT_SECRET_REF        = "aws:${var.name}/app#OMNIVIGIL_JWT_SECRET"

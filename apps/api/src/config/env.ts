@@ -33,6 +33,7 @@ export const envSchema = z.object({
     .transform((value) => value === "true"),
   OMNIVIGIL_WORKER_POLL_MS: z.coerce.number().int().min(50).max(60_000).optional().default(2000),
   OMNIVIGIL_WATCH_TICK_MS: z.coerce.number().int().min(1_000).max(300_000).optional().default(30_000),
+  OMNIVIGIL_REQUIRE_APP_ROLE: z.enum(["true", "false"]).optional().default("false"),
   REDIS_URL: z.string().optional().default(""),
   OMNIVIGIL_AI_PROVIDER: z.enum(["openai", "anthropic", "local", "mock"]).optional().default("mock"),
   OMNIVIGIL_AI_API_KEY: z.string().optional().default(""),

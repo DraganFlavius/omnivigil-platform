@@ -3,9 +3,15 @@ import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { WorkerModule } from "./worker.module";
 import { hydrateSecretsFromManager } from "./common/secrets-bootstrap";
+import { loadEnv } from "./config/env";
+import {
+  assertProductionIdentityFromEnv,
+  assertProductionRoleLiveIfRequired,
+} from "./config/production-guard";
 import { ScanRunnerService } from "./modules/scans/scan-runner.service";
 import { WatchSchedulerService } from "./modules/watches/watch-scheduler.service";
 import { listenMetrics } from "./observability/metrics-server";
+import { PrismaService } from "./prisma/prisma.service";
 
 const log = new Logger("Worker");
 
@@ -15,7 +21,10 @@ async function sleep(ms: number): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   await hydrateSecretsFromManager();
+  const env = loadEnv();
+  assertProductionIdentityFromEnv(env);
   const app = await NestFactory.createApplicationContext(WorkerModule, { bufferLogs: false });
+  await assertProductionRoleLiveIfRequired(env, app.get(PrismaService));
   const runner = app.get(ScanRunnerService);
   const watches = app.get(WatchSchedulerService);
   const pollMs = Number(process.env.OMNIVIGIL_WORKER_POLL_MS ?? 2000);
