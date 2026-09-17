@@ -33,12 +33,16 @@ describe("FORCE RLS migration", () => {
 });
 
 describe("RLS isolation (live DB)", () => {
-  it("omnivigil_app with tenant-a cannot read tenant-b findings without an application filter", async () => {
+  it("omnivigil_app with tenant-a cannot read tenant-b findings without an application filter", async ({ skip }) => {
     const { connectLivePrisma, liveDatabaseUrl } = await import("./live-pg");
     const ownerUrl = liveDatabaseUrl();
     const appUrl = process.env.OMNIVIGIL_APP_DATABASE_URL ?? "";
     if (!/^postgres(ql)?:\/\//.test(ownerUrl)) {
-      throw new Error("Postgres unreachable: DATABASE_URL is missing");
+      if (process.env.CI === "true" || process.env.CI === "1") {
+        throw new Error("Postgres unreachable: DATABASE_URL is missing");
+      }
+      skip();
+      return;
     }
     const owner = await connectLivePrisma(ownerUrl);
     if (!owner) {

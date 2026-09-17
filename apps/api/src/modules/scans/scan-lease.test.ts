@@ -83,11 +83,15 @@ describe("concurrent drainOnce", () => {
 });
 
 describe("postgres SKIP LOCKED (live)", () => {
-  it("two concurrent claim loops return distinct scan ids", async () => {
+  it("two concurrent claim loops return distinct scan ids", async ({ skip }) => {
     const { connectLivePrisma, liveDatabaseUrl, newLiveIds } = await import("../../prisma/live-pg");
     const ownerUrl = liveDatabaseUrl();
     if (!/^postgres(ql)?:\/\//.test(ownerUrl)) {
-      throw new Error("Postgres unreachable: DATABASE_URL is missing");
+      if (process.env.CI === "true" || process.env.CI === "1") {
+        throw new Error("Postgres unreachable: DATABASE_URL is missing");
+      }
+      skip();
+      return;
     }
     const prisma = await connectLivePrisma(ownerUrl);
     if (!prisma) {

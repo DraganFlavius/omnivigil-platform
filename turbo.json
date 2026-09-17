@@ -12,7 +12,14 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "outputs": []
+      "outputs": [],
+      "env": ["DATABASE_URL"],
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "OMNIVIGIL_APP_DATABASE_URL",
+        "OMNIVIGIL_LEASE_ITEST",
+        "CI"
+      ]
     },
     "lint": {
       "dependsOn": ["^build"]
