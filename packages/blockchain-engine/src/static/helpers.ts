@@ -100,10 +100,16 @@ export function hasAuth(fn: ParsedFunction): boolean {
 
 export function hasReentrancyGuard(fn: ParsedFunction, contract: ParsedContract): boolean {
   if (fn.modifiersResolved.some((m) => m.hasNonReentrantSemantics)) return true;
+  if (contract.parser === "solc-ast") return false;
   if (fn.modifiers.some((m) => REENTRANCY_MODIFIERS.has(m))) return true;
   if (contract.usesReentrancyGuard && fn.modifiers.some((m) => /reentr/i.test(m))) return true;
   if (/\b_status\b/.test(fn.maskedBody) && /\b_NOT_ENTERED\b/.test(contract.source)) return true;
   return false;
+}
+
+export function viewReadsState(fn: ParsedFunction, writeName: string): boolean {
+  const escaped = writeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`).test(fn.maskedBody) || new RegExp(`\\b${escaped}\\b`).test(fn.body);
 }
 
 export interface CallHit {

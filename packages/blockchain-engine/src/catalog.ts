@@ -49,7 +49,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     summary:
       "External call or ETH transfer occurs before storage that should record the effects of the call.",
     limitations:
-      "solc Standard JSON AST when available; regex fallback is capped at 75 and does not claim to match Slither.",
+      "solc Standard JSON AST when available; a nonReentrant name is not a guard without a status write. Regex fallback is capped at 75.",
   },
   {
     id: "reentrancy-cross-function",

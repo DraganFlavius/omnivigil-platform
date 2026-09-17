@@ -10,7 +10,7 @@ import type {
   StorageWriteFact,
   Visibility,
 } from "./ir.js";
-import { attachInheritedFunctions, modifierHasNonReentrantSemantics } from "./inheritance.js";
+import { attachInheritedFunctions } from "./inheritance.js";
 import { lineAt, maskCommentsAndStrings } from "./text.js";
 
 export interface SolcAstNode {
@@ -289,13 +289,63 @@ function sliceBody(source: string, body: SolcAstNode | null): string {
   return source.slice(innerStart, Math.max(innerStart, innerEnd));
 }
 
-function modifierSemanticsFromBody(body: SolcAstNode | null, source: string): boolean {
+const LOCK_STATE_NAMES = new Set([
+  "_status",
+  "status",
+  "_locked",
+  "locked",
+  "_reentrancyGuard",
+  "_guard",
+  "reentrancyStatus",
+  "_entered",
+]);
+
+/** Name is not a guard. Require a storage write to a lock/status variable in the modifier body. */
+function modifierProvenGuard(mod: SolcAstNode, source: string, state: Set<string>): boolean {
+  const body = asNode(mod.body);
   if (!body) return false;
+  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false };
+  const names = new Set([...state, ...LOCK_STATE_NAMES]);
+  walkFacts(body, source, names, facts);
+  if (facts.writes.some((w) => LOCK_STATE_NAMES.has(w.name))) return true;
   const text = sliceBody(source, body);
-  return (
-    /_NOT_ENTERED|_ENTERED|_status|_reentrancyGuard|_locked|nonReentrant/i.test(text) ||
-    (/\bstatus\b/i.test(text) && /\b(1|2)\b/.test(text))
-  );
+  return /(_status|_locked|_reentrancyGuard|_guard|locked|reentrancyStatus)\s*=/.test(text);
+}
+
+function linearizedContractIds(node: SolcAstNode): number[] {
+  const ids = Array.isArray(node.linearizedBaseContracts)
+    ? (node.linearizedBaseContracts as unknown[]).filter((id): id is number => typeof id === "number")
+    : [];
+  if (ids.length > 0) return ids;
+  return typeof node.id === "number" ? [node.id] : [];
+}
+
+function collectModifierSemantics(
+  contractNode: SolcAstNode,
+  source: string,
+  idIndex: Map<number, SolcAstNode>,
+): Map<string, boolean> {
+  const map = new Map<string, boolean>();
+  for (const id of linearizedContractIds(contractNode)) {
+    const base = idIndex.get(id);
+    if (!base || base.nodeType !== "ContractDefinition") continue;
+    const members = Array.isArray(base.nodes) ? base.nodes : [];
+    const state = new Set<string>();
+    for (const raw of members) {
+      const member = asNode(raw);
+      if (member?.nodeType === "VariableDeclaration" && member.stateVariable && typeof member.name === "string") {
+        state.add(member.name);
+      }
+    }
+    for (const raw of members) {
+      const member = asNode(raw);
+      if (!member || member.nodeType !== "ModifierDefinition") continue;
+      const name = String(member.name ?? "");
+      if (!name || map.has(name)) continue;
+      map.set(name, modifierProvenGuard(member, source, state));
+    }
+  }
+  return map;
 }
 
 function parseFunctionLike(
@@ -324,7 +374,7 @@ function parseFunctionLike(
       return {
         name,
         args,
-        hasNonReentrantSemantics: fromDef || modifierHasNonReentrantSemantics(name, args),
+        hasNonReentrantSemantics: fromDef,
       };
     });
   const kind = node.nodeType === "ModifierDefinition" ? "modifier" : functionKind(node);
@@ -396,16 +446,7 @@ function parseContract(
     if (sv) stateVariables.push(sv);
   }
   const stateNames = new Set(stateVariables.map((s) => s.name));
-  const modifierSemantics = new Map<string, boolean>();
-  for (const raw of members) {
-    const member = asNode(raw);
-    if (!member || member.nodeType !== "ModifierDefinition") continue;
-    const name = String(member.name ?? "");
-    modifierSemantics.set(
-      name,
-      modifierHasNonReentrantSemantics(name) || modifierSemanticsFromBody(asNode(member.body), source),
-    );
-  }
+  const modifierSemantics = collectModifierSemantics(node, source, idIndex);
   const functions: ParsedFunction[] = [];
   const events: string[] = [];
   for (const raw of members) {

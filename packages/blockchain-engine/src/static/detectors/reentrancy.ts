@@ -9,6 +9,7 @@ import {
   isExternallyCallable,
   isViewLike,
   stateNames,
+  viewReadsState,
 } from "../helpers.js";
 
 export function detectReentrancy(ctx: AnalysisContext): EngineFindingDraft[] {
@@ -76,7 +77,7 @@ export function detectReentrancy(ctx: AnalysisContext): EngineFindingDraft[] {
         (other) =>
           isViewLike(other) &&
           isExternallyCallable(other) &&
-          writesAfterCall.some((w) => other.maskedBody.includes(w.name)),
+          writesAfterCall.some((w) => viewReadsState(other, w.name)),
       );
       if (writesAfterCall.length > 0 && viewsReadSame.length > 0) {
         findings.push(

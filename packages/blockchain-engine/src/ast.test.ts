@@ -106,12 +106,29 @@ describe("solc AST fixtures (no binary)", () => {
                 linearizedBaseContracts: [1],
                 nodes: [
                   {
+                    nodeType: "VariableDeclaration",
+                    name: "_status",
+                    stateVariable: true,
+                    visibility: "private",
+                    typeName: { nodeType: "ElementaryTypeName", name: "uint256" },
+                  },
+                  {
                     nodeType: "ModifierDefinition",
                     name: "nonReentrant",
                     body: {
                       nodeType: "Block",
                       src: "0:80:0",
-                      statements: [{ nodeType: "ExpressionStatement" }],
+                      statements: [
+                        {
+                          nodeType: "ExpressionStatement",
+                          expression: {
+                            nodeType: "Assignment",
+                            operator: "=",
+                            src: "10:16:0",
+                            leftHandSide: { nodeType: "Identifier", name: "_status" },
+                          },
+                        },
+                      ],
                     },
                   },
                 ],
