@@ -7,6 +7,8 @@ import { RolesGuard } from "../../common/roles.guard";
 import type { Env } from "../../config/env";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
+import { OIDC_ADAPTER, createLiveOidcAdapter } from "./oidc-adapter";
+import { OidcService } from "./oidc.service";
 
 @Global()
 @Module({
@@ -30,7 +32,14 @@ import { AuthService } from "./auth.service";
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AuthGuard, PermissionsGuard, RolesGuard],
-  exports: [AuthService, AuthGuard, PermissionsGuard, RolesGuard, JwtModule],
+  providers: [
+    AuthService,
+    OidcService,
+    { provide: OIDC_ADAPTER, useFactory: createLiveOidcAdapter },
+    AuthGuard,
+    PermissionsGuard,
+    RolesGuard,
+  ],
+  exports: [AuthService, OidcService, AuthGuard, PermissionsGuard, RolesGuard, JwtModule],
 })
 export class AuthModule {}

@@ -1,17 +1,21 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Req, Res } from "@nestjs/common";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { createApiKeySchema, createTenantSchema, loginSchema, oidcLoginSchema, switchTenantSchema, type AuthenticatedPrincipal } from "@omnivigil/core";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
 import { attachSessionCookies } from "../../common/session-cookies";
 import { ZodPipe } from "../../common/zod-pipe";
 import { AuthService, type AuthTokenResponse } from "./auth.service";
+import { OidcService } from "./oidc.service";
 
 @ApiTags("auth")
 @Controller("auth")
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly oidc: OidcService,
+  ) {}
 
   @Post("register")
   @ApiOperation({ summary: "Create a tenant and its owner user, then issue a JWT." })
@@ -31,6 +35,21 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.withSessionCookies(res, await this.auth.login(body));
+  }
+
+  @Get("oidc/start")
+  @ApiOperation({ summary: "Redirect a human to the configured OIDC IdP (authorization code + PKCE)." })
+  async oidcStart(@Req() req: Request, @Res() res: Response): Promise<void> {
+    await this.oidc.start(req, res);
+  }
+
+  @Get("oidc/callback")
+  @ApiOperation({
+    summary: "OIDC callback. Maps a verified email to an existing user (JIT off) and issues the session cookie.",
+  })
+  @ApiOkResponse({ description: "Session issued." })
+  async oidcCallback(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.withSessionCookies(res, await this.oidc.callback(req, res));
   }
 
   @Post("oidc")

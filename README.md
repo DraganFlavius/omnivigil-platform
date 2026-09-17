@@ -114,7 +114,9 @@ docker compose --profile observability up -d
 | `POST` | `/v1/notification-channels` | Webhook / Slack / PagerDuty-style alerts |
 | `POST` | `/v1/on-chain-watches` | Read-only `eth_getCode` watches |
 | `PATCH` | `/v1/tenants/:id/settings` | Retention + OIDC/SAML hooks |
-| `POST` | `/v1/auth/oidc` | OIDC ID token exchange |
+| `GET` | `/v1/auth/oidc/start` | OIDC authorization-code + PKCE (404 if issuer unset) |
+| `GET` | `/v1/auth/oidc/callback` | OIDC callback; existing user only (JIT off) |
+| `POST` | `/v1/auth/oidc` | Tenant-scoped OIDC ID token exchange (legacy hook) |
 
 Authenticate with `Authorization: Bearer <jwt>` or `X-API-Key: ovig_live_…`.
 

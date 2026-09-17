@@ -25,6 +25,7 @@ describe("environment validation", () => {
     expect(parsed.OMNIVIGIL_WORKER_POLL_MS).toBe(2000);
     expect(parsed.OMNIVIGIL_WATCH_TICK_MS).toBe(30_000);
     expect(parsed.OMNIVIGIL_REQUIRE_APP_ROLE).toBe("false");
+    expect(parsed.OMNIVIGIL_OIDC_ISSUER).toBe("");
     expect(
       envSchema.parse({
         DATABASE_URL: "postgresql://omnivigil:omnivigil@localhost:5432/omnivigil",
