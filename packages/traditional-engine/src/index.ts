@@ -12,9 +12,10 @@ export {
 } from "./engine.js";
 export { runPipeline } from "./pipeline.js";
 export { DETECTOR_CATALOG, CATALOG_BY_ID, catalogEntry } from "./catalog.js";
-export { mergeFindings, scoreAgreement } from "./confidence.js";
+export { mergeFindings, scoreAgreement, REGEX_PARSER_CONFIDENCE_CAP } from "./confidence.js";
 export { runSast } from "./sast/index.js";
 export { walkTypeScript } from "./sast/typescript-walker.js";
+export { parseJsModule } from "./js/parse.js";
 export { walkPython, walkGo, walkJava } from "./sast/polyglot-walkers.js";
 export { extractCalls } from "./sast/call-extractor.js";
 export { scanAdvisories, EMBEDDED_ADVISORIES, isVersionBelow } from "./sca/advisories.js";
@@ -50,3 +51,4 @@ export type {
   TraditionalAssetType,
 } from "./types.js";
 export type { EnginePorts } from "./pipeline.js";
+export type { ParsedModule, JsParserId } from "./js/ir.js";

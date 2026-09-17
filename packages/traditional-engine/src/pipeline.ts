@@ -38,6 +38,7 @@ export interface EnginePorts {
   zap?: ExternalToolAdapter;
   osv?: ExternalToolAdapter;
   skipExternalTools?: boolean;
+  skipTsAst?: boolean;
   cache?: AnalysisCache;
 }
 
@@ -77,14 +78,16 @@ export async function runPipeline(
   const languages = detectLanguages(files);
 
   const tSast = timed();
+  const sastCompute = () => runSast(files, { skipTsAst: ports.skipTsAst });
   const sast = ports.cache
     ? ports.cache.wrap(
         "ast",
         files.map((f) => `${f.path}\n${f.content}`),
-        () => runSast(files),
+        sastCompute,
       )
-    : runSast(files);
-  stages.sast = tSast.done("completed", `${sast.length} findings`);
+    : sastCompute();
+  const tsAst = sast.some((f) => f.evidence.parser === "ts-ast");
+  stages.sast = tSast.done("completed", `${sast.length} findings parser=${tsAst ? "ts-ast" : "regex-fallback"}`);
 
   const tSca = timed();
   const scaKey = files.filter((f) => /package\.json|yarn\.lock|pnpm-lock|requirements|go\.mod|pom\.xml|Cargo\.toml/.test(f.path));

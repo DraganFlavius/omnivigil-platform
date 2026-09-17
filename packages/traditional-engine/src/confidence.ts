@@ -6,6 +6,20 @@ export function clamp(n: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+/** Regex/IR-lite JS/TS matches are not TypeScript-compiler-API verified. */
+export const REGEX_PARSER_CONFIDENCE_CAP = 75;
+
+export function findingParser(evidence: Record<string, unknown> | undefined): string | undefined {
+  const parser = evidence?.parser;
+  return typeof parser === "string" ? parser : undefined;
+}
+
+export function capUnverifiedParserConfidence(confidence: number, parser?: string): number {
+  if (parser === "ts-ast") return clamp(confidence);
+  if (parser === "regex-fallback") return clamp(Math.min(confidence, REGEX_PARSER_CONFIDENCE_CAP));
+  return clamp(confidence);
+}
+
 const SEVERITY_RANK: Record<Severity, number> = {
   critical: 5,
   high: 4,
@@ -55,9 +69,13 @@ export function mergeFindings(groups: EngineFindingDraft[][]): EngineFindingDraf
         continue;
       }
       const engines = [...new Set<TraditionalEngineId>([...existing.engines, ...finding.engines])];
-      const confidence = scoreAgreement(
-        Math.max(existing.confidence, finding.confidence),
-        engines.length,
+      const parser =
+        findingParser(finding.evidence) === "ts-ast" || findingParser(existing.evidence) === "ts-ast"
+          ? "ts-ast"
+          : findingParser(finding.evidence) ?? findingParser(existing.evidence);
+      const confidence = capUnverifiedParserConfidence(
+        scoreAgreement(Math.max(existing.confidence, finding.confidence), engines.length),
+        parser,
       );
       map.set(key, {
         ...existing,
@@ -77,13 +95,18 @@ export function mergeFindings(groups: EngineFindingDraft[][]): EngineFindingDraf
           ...finding.evidence,
           engines,
           agreement: engines.length,
+          ...(parser ? { parser } : {}),
         },
       });
     }
   }
   return [...map.values()].map((finding) => {
     const catalog = CATALOG_BY_ID.get(finding.detectorId);
-    const confidence = scoreAgreement(finding.confidence, finding.engines.length);
+    const parser = findingParser(finding.evidence);
+    const confidence = capUnverifiedParserConfidence(
+      scoreAgreement(finding.confidence, finding.engines.length),
+      parser,
+    );
     return {
       ...finding,
       confidence,
@@ -94,6 +117,7 @@ export function mergeFindings(groups: EngineFindingDraft[][]): EngineFindingDraf
         ...finding.evidence,
         agreement: finding.engines.length,
         engines: finding.engines,
+        ...(parser ? { parser } : {}),
       },
     };
   });

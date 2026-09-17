@@ -47,7 +47,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 78,
     references: [cwe("79"), "https://owasp.org/www-community/attacks/xss/"],
     summary: "Untrusted data reaches innerHTML, document.write, or equivalent HTML sinks.",
-    limitations: "TypeScript AST (not just regex) distinguishes identifiers vs. string literals.",
+    limitations: "TypeScript compiler API AST (not whole-file regex) distinguishes identifiers vs. static/sanitized HTML.",
   },
   {
     id: "csrf-missing",

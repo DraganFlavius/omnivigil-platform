@@ -1,6 +1,6 @@
 import type { FindingLocation, Severity } from "@omnivigil/core";
 import { catalogEntry } from "./catalog.js";
-import { clamp } from "./confidence.js";
+import { capUnverifiedParserConfidence, clamp } from "./confidence.js";
 import type { EngineFindingDraft, Hit, TraditionalEngineId } from "./types.js";
 
 export interface FindingInit {
@@ -19,7 +19,8 @@ export interface FindingInit {
 
 export function makeFinding(init: FindingInit): EngineFindingDraft {
   const meta = catalogEntry(init.detectorId);
-  const confidence = clamp(init.confidence ?? meta.defaultConfidence);
+  const parser = typeof init.evidence?.parser === "string" ? init.evidence.parser : undefined;
+  const confidence = capUnverifiedParserConfidence(clamp(init.confidence ?? meta.defaultConfidence), parser);
   return {
     detectorId: init.detectorId,
     title: init.title ?? meta.name,
@@ -68,7 +69,11 @@ export function findingsFromHits(hits: Hit[]): EngineFindingDraft[] {
       location: sourceLoc(hit.filePath, hit.startLine, hit.endLine),
       snippet: hit.snippet,
       engines: hit.engines ?? ["omnivigil-sast"],
-      evidence: hit.detail ? { detail: hit.detail } : {},
+      confidence: hit.confidence,
+      evidence: {
+        ...(hit.detail ? { detail: hit.detail } : {}),
+        ...(hit.parser ? { parser: hit.parser } : {}),
+      },
       description: hit.detail,
     }),
   );

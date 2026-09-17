@@ -17,6 +17,7 @@ function hitFromCall(file: SourceFile, call: ExtractedCall, detectorId: string, 
     endLine: call.endLine,
     snippet: `${call.name}(${call.args})`.slice(0, 500),
     detail,
+    parser: "regex-fallback",
   };
 }
 
@@ -36,6 +37,7 @@ function lineHits(
           endLine: idx + 1,
           snippet: line.trim().slice(0, 500),
           detail: rule.detail,
+          parser: "regex-fallback",
         });
       }
     }

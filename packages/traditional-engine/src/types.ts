@@ -144,4 +144,6 @@ export interface Hit {
   snippet: string;
   detail?: string;
   engines?: TraditionalEngineId[];
+  parser?: "ts-ast" | "regex-fallback";
+  confidence?: number;
 }
