@@ -1,4 +1,5 @@
 import { apiBaseUrl } from "./api-base";
+import { csrfToken } from "./session";
 
 export class ApiError extends Error {
   constructor(
@@ -16,11 +17,17 @@ export async function apiFetch<T>(
   init: RequestInit & { token?: string } = {},
 ): Promise<T> {
   const { token, headers, ...rest } = init;
+  const csrf = csrfToken();
+  const method = (rest.method ?? "GET").toString().toUpperCase();
+  const bearer =
+    token && (token.includes(".") || token.startsWith("ovig_")) ? token : undefined;
   const response = await fetch(`${apiBaseUrl()}${path}`, {
     ...rest,
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+      ...(csrf && method !== "GET" && method !== "HEAD" ? { "X-Omnivigil-CSRF": csrf } : {}),
       ...headers,
     },
   });

@@ -1,10 +1,12 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Res } from "@nestjs/common";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { createApiKeySchema, createTenantSchema, loginSchema, oidcLoginSchema, switchTenantSchema, type AuthenticatedPrincipal } from "@omnivigil/core";
+import type { Response } from "express";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
+import { attachSessionCookies } from "../../common/session-cookies";
 import { ZodPipe } from "../../common/zod-pipe";
-import { AuthService } from "./auth.service";
+import { AuthService, type AuthTokenResponse } from "./auth.service";
 
 @ApiTags("auth")
 @Controller("auth")
@@ -14,22 +16,31 @@ export class AuthController {
   @Post("register")
   @ApiOperation({ summary: "Create a tenant and its owner user, then issue a JWT." })
   @ApiCreatedResponse({ description: "Tenant created." })
-  register(@Body(new ZodPipe(createTenantSchema)) body: unknown) {
-    return this.auth.register(body);
+  async register(
+    @Body(new ZodPipe(createTenantSchema)) body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.withSessionCookies(res, await this.auth.register(body));
   }
 
   @Post("login")
   @ApiOperation({ summary: "Authenticate with email and password." })
   @ApiOkResponse({ description: "JWT issued." })
-  login(@Body(new ZodPipe(loginSchema)) body: unknown) {
-    return this.auth.login(body);
+  async login(
+    @Body(new ZodPipe(loginSchema)) body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.withSessionCookies(res, await this.auth.login(body));
   }
 
   @Post("oidc")
   @ApiOperation({ summary: "Exchange a tenant-scoped OIDC ID token for an OmniVigil JWT (JWKS verification is the IdP integration worker)." })
   @ApiOkResponse({ description: "JWT issued." })
-  loginOidc(@Body(new ZodPipe(oidcLoginSchema)) body: unknown) {
-    return this.auth.loginOidc(body);
+  async loginOidc(
+    @Body(new ZodPipe(oidcLoginSchema)) body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.withSessionCookies(res, await this.auth.loginOidc(body));
   }
 
   @Post("saml/acs")
@@ -55,11 +66,12 @@ export class AuthController {
   @Post("switch-tenant")
   @Auth("tenant:read")
   @ApiOperation({ summary: "Switch the active tenant and re-issue a JWT." })
-  switchTenant(
+  async switchTenant(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Body(new ZodPipe(switchTenantSchema)) body: unknown,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.auth.switchTenant(user, body);
+    return this.withSessionCookies(res, await this.auth.switchTenant(user, body));
   }
 
   @Post("api-keys")
@@ -87,5 +99,10 @@ export class AuthController {
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
   ) {
     return this.auth.revokeApiKey(user, id);
+  }
+
+  private withSessionCookies(res: Response, result: AuthTokenResponse) {
+    const csrfToken = attachSessionCookies(res, result.accessToken, result.expiresIn);
+    return { ...result, csrfToken };
   }
 }

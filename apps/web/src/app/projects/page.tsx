@@ -17,7 +17,7 @@ export default function ProjectsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = window.sessionStorage.getItem("omnivigil.token");
+    const token = window.sessionStorage.getItem("omnivigil.signedIn");
     if (!token) {
       setError("Sign in to load projects for this tenant.");
       setProjects([]);

@@ -83,7 +83,7 @@ Two isolation mechanisms run together:
 1. **Application filter** — every query includes `tenantId` from the principal.
 2. **PostgreSQL RLS** — `SET LOCAL app.current_tenant_id` inside `PrismaService.withTenant`. Policies fail closed when the setting is empty.
 
-The local database owner bypasses RLS (PostgreSQL default). A later hardening step is a non-owner application role with `FORCE ROW LEVEL SECURITY`.
+The local database owner bypasses RLS unless `FORCE ROW LEVEL SECURITY` is set (migration `20260917130000_force_rls`). Superusers still bypass. Production `DATABASE_URL` must use `omnivigil_app` (`NOBYPASSRLS`), not the table owner.
 
 ## Domain model
 
@@ -100,7 +100,7 @@ Soft deletes apply to tenants, users, projects, assets, reports, and remediation
 ## Authn / authz
 
 - `POST /v1/auth/register` (and `POST /v1/tenants`) creates a tenant and owner.
-- `POST /v1/auth/login` issues a JWT whose claims include `sub`, `tid`, and `role`.
+- `POST /v1/auth/login` (and `switch-tenant`) issues a JWT (`sub`, `tid`, `role`) and sets an HttpOnly `omnivigil_session` cookie (`Secure`, `SameSite=Lax`) plus a non-HttpOnly `omnivigil_csrf` cookie. Browser clients send the cookie; machine clients may send `Authorization: Bearer`. Cookie-authenticated mutating requests must send `X-Omnivigil-CSRF` matching the CSRF cookie (double-submit).
 - `POST /v1/auth/oidc` exchanges a tenant-scoped ID token after structural claim checks. `POST /v1/auth/saml/acs` is the SAML ACS hook.
 - API keys are HMAC-SHA256 hashed with a server-side pepper. The raw secret is returned once.
 - Guards check **permissions**, not ad-hoc role names, so the matrix can evolve in one place.

@@ -47,7 +47,11 @@ async function bootstrap(): Promise<void> {
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
-  app.enableCors({ origin: origins, credentials: true });
+  app.enableCors({
+    origin: origins,
+    credentials: true,
+    allowedHeaders: ["Authorization", "Content-Type", "X-API-Key", "X-Omnivigil-CSRF", "X-Request-Id"],
+  });
 
   app.setGlobalPrefix("v1", {
     exclude: [

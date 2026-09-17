@@ -14,6 +14,7 @@ import { persistSession } from "@/lib/session";
 
 interface LoginResponse {
   accessToken: string;
+  csrfToken?: string;
 }
 
 export default function LoginPage() {
@@ -32,7 +33,7 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      await persistSession(result.accessToken);
+      await persistSession(result.accessToken, result.csrfToken);
       const tenantId = decodeAccessToken(result.accessToken)?.tid;
       const next = new URLSearchParams(window.location.search).get("next");
       router.push(next && next.startsWith("/") ? next : tenantId ? tenantHome(tenantId) : "/dashboard");
