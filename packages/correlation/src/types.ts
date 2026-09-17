@@ -1,4 +1,4 @@
-import type { AssetType, ComplianceMapping, FindingLocation, Severity } from "@omnivigil/core";
+import type { AssetType, ComplianceMapping, FindingLocation, FindingStatus, Severity } from "@omnivigil/core";
 
 export type EngineFamily = "blockchain" | "traditional";
 
@@ -53,6 +53,15 @@ export interface ActionableFinding extends NormalizedFinding {
   patchSnippet: string | null;
   clusterKey: string;
   complianceMappings?: ComplianceMapping[];
+  /** Persisted finding identity. Optional on engine drafts before ingest. */
+  fingerprint?: string;
+  detectorVersion?: string;
+  parser?: string;
+  status?: FindingStatus;
+  scanId?: string;
+  firstSeenScanId?: string;
+  lastSeenScanId?: string;
+  consensusCount?: number;
 }
 
 export interface CorrelationResult {

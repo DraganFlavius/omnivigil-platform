@@ -70,7 +70,8 @@ describe("reporting", () => {
     expect(sarif.runs[0]?.tool.driver.name).toBe("OmniVigil");
     expect(sarif.runs[0]?.tool.driver.rules.some((rule) => rule.id === "xss-dom")).toBe(true);
     expect(sarif.runs[0]?.results[0]?.ruleId).toBe("xss-dom");
-    expect(compileReport(input, "json").body).toContain("priorityScore");
+    expect(compileReport(input, "json").body).toContain("sha256");
+    expect(compileReport(input, "json").body).toContain("fingerprint");
     expect(compileReport(input, "csv").body.split("\n")[0]).toContain("ownerAction");
     const pdf = renderPdfBytes("T", [{ heading: "H", body: "Hello owner." }]);
     expect(Buffer.from(pdf.subarray(0, 5)).toString("ascii")).toBe("%PDF-");

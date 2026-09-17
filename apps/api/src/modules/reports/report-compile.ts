@@ -9,11 +9,15 @@ import {
 import type { ActionableFinding, CorrelatedAttackPath, FindingCluster } from "@omnivigil/correlation";
 import { compileReport, type ReportInput } from "@omnivigil/reporting";
 
+export function storedReportFormat(format: ReportFormat): Exclude<ReportFormat, "evidence_json"> {
+  return format === "evidence_json" ? "json" : format;
+}
+
 export function contentTypeFor(format: ReportFormat): string {
   if (format === "pdf") return "application/pdf";
   if (format === "csv") return "text/csv; charset=utf-8";
   if (format === "sarif") return "application/sarif+json";
-  if (format === "json") return "application/json";
+  if (format === "json" || format === "evidence_json") return "application/json";
   return "text/markdown; charset=utf-8";
 }
 
@@ -45,7 +49,7 @@ export function toActionableFinding(
   environment?: "production" | "staging" | "development",
 ): ActionableFinding {
   return {
-    detectorId: detectorIdOf(finding),
+    detectorId: finding.detectorId || detectorIdOf(finding),
     engine: engineFamilyOf(finding),
     engines: enginesOf(finding),
     title: finding.title,
@@ -70,8 +74,16 @@ export function toActionableFinding(
     assetCriticality: finding.assetCriticality,
     priorityScore: finding.priorityScore,
     ownerAction: finding.ownerAction,
-    patchSnippet: finding.patchSnippet,
+    patchSnippet: finding.detectorId === "secrets-hardcoded" ? null : finding.patchSnippet,
     clusterKey: finding.clusterKey ?? finding.id,
+    fingerprint: finding.fingerprint,
+    detectorVersion: finding.detectorVersion,
+    parser: typeof finding.evidence.parser === "string" ? finding.evidence.parser : undefined,
+    status: finding.status,
+    scanId: finding.scanId,
+    firstSeenScanId: finding.firstSeenScanId,
+    lastSeenScanId: finding.lastSeenScanId,
+    consensusCount: finding.consensusCount,
   };
 }
 
@@ -124,6 +136,9 @@ export function buildReportInput(opts: {
   findings: ActionableFinding[];
   attackPaths: CorrelatedAttackPath[];
   timeline?: ReportInput["timeline"];
+  tenantId?: string;
+  projectId?: string;
+  scanId?: string;
 }): ReportInput {
   if (!opts.tenantName) {
     throw new AppError("validation_error", "tenant name is required for a report");
@@ -133,6 +148,9 @@ export function buildReportInput(opts: {
     tenantName: opts.tenantName,
     projectName: opts.projectName,
     generatedAt: new Date(),
+    tenantId: opts.tenantId,
+    projectId: opts.projectId,
+    scanId: opts.scanId,
     findings: opts.findings,
     clusters: clustersFrom(opts.findings),
     attackPaths: opts.attackPaths,

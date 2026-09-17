@@ -3,6 +3,7 @@ export { renderMarkdown } from "./markdown.js";
 export { renderJson } from "./json.js";
 export { renderCsv } from "./csv.js";
 export { renderSarif, buildSarifLog } from "./sarif.js";
+export { renderEvidencePack, citationFindings, evidenceFindingsSha256 } from "./evidence.js";
 export { SARIF_SCHEMA_URI, SARIF_VERSION } from "./sarif-types.js";
 export type { SarifLog, SarifResult, SarifRun } from "./sarif-types.js";
 export { renderPdfBytes } from "./pdf.js";

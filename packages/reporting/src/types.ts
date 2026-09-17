@@ -6,6 +6,8 @@ export interface ReportInput {
   tenantName: string;
   projectName: string;
   generatedAt: Date;
+  tenantId?: string;
+  projectId?: string;
   /** Optional scan identifier used as SARIF automationDetails.id. */
   scanId?: string;
   scanEngine?: ScanEngine;

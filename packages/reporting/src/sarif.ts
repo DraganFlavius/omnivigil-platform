@@ -1,5 +1,6 @@
 import { ETHICAL_CONSTRAINTS } from "@omnivigil/core";
 import type { ActionableFinding } from "@omnivigil/correlation";
+import { detectorVersionOf, omnivigilFingerprint, parserOf } from "./evidence.js";
 import { executiveSummary } from "./summary.js";
 import {
   SARIF_SCHEMA_URI,
@@ -14,7 +15,7 @@ import {
 import type { ReportInput, RenderedReport } from "./types.js";
 
 const DRIVER_NAME = "OmniVigil";
-const DRIVER_INFORMATION_URI = "https://omnivigil.example";
+const DRIVER_INFORMATION_URI = "https://github.com/DraganFlavius/omnivigil-platform";
 const DRIVER_VERSION = "0.1.0";
 
 function sarifLevel(severity: ActionableFinding["severity"]): SarifLevel {
@@ -66,14 +67,6 @@ function locationOf(finding: ActionableFinding): SarifLocation {
   };
 }
 
-function locationUri(finding: ActionableFinding): string {
-  return locationOf(finding).physicalLocation.artifactLocation.uri;
-}
-
-function startLineOf(finding: ActionableFinding): number {
-  return finding.location.kind === "source" ? finding.location.startLine : 1;
-}
-
 function resultKind(finding: ActionableFinding): SarifResultKind {
   if (finding.falsePositiveProbability > 80) return "review";
   return "fail";
@@ -84,8 +77,40 @@ function helpUriOf(finding: ActionableFinding): string | undefined {
   return ref;
 }
 
-function fingerprint(finding: ActionableFinding): string {
-  return `${finding.detectorId}|${locationUri(finding)}|${startLineOf(finding)}`;
+function toResult(finding: ActionableFinding, ruleIndex: number): SarifResult {
+  const score = confidenceScoreOf(finding);
+  const kind = resultKind(finding);
+  const level = kind === "review" ? "note" : sarifLevel(finding.severity);
+  const fp = omnivigilFingerprint(finding);
+  return {
+    ruleId: finding.detectorId,
+    ruleIndex,
+    level,
+    kind,
+    message: {
+      text: `${finding.title}. ${finding.ownerAction}`,
+    },
+    locations: [locationOf(finding)],
+    fingerprints: { omnivigil: fp },
+    partialFingerprints: { primaryLocationLineHash: fp },
+    properties: {
+      tags: ["security", ...finding.cweIds, ...finding.owaspCategories],
+      "security-severity": githubSecuritySeverity(finding.severity),
+      detectorVersion: detectorVersionOf(finding),
+      parser: parserOf(finding),
+      engine: finding.engine,
+      confidence: finding.confidence,
+      confidenceScore: score,
+      falsePositiveProbability: finding.falsePositiveProbability,
+      priorityScore: finding.priorityScore,
+      exploitability: finding.exploitability,
+      impactScore: finding.impactScore,
+      assetCriticality: finding.assetCriticality,
+      assetName: finding.assetName,
+      assetType: finding.assetType,
+      ethical: { ...ETHICAL_CONSTRAINTS },
+    },
+  };
 }
 
 function buildRules(findings: ActionableFinding[]): {
@@ -117,39 +142,6 @@ function buildRules(findings: ActionableFinding[]): {
     });
   }
   return { rules, indexById };
-}
-
-function toResult(finding: ActionableFinding, ruleIndex: number): SarifResult {
-  const score = confidenceScoreOf(finding);
-  const kind = resultKind(finding);
-  const level = kind === "review" ? "note" : sarifLevel(finding.severity);
-  const fp = fingerprint(finding);
-  return {
-    ruleId: finding.detectorId,
-    ruleIndex,
-    level,
-    kind,
-    message: {
-      text: `${finding.title}. ${finding.ownerAction}`,
-    },
-    locations: [locationOf(finding)],
-    fingerprints: { omnivigilFingerprint: fp },
-    partialFingerprints: { primaryLocationLineHash: fp },
-    properties: {
-      tags: ["security", ...finding.cweIds, ...finding.owaspCategories],
-      "security-severity": githubSecuritySeverity(finding.severity),
-      confidenceScore: score,
-      confidence: finding.confidence,
-      falsePositiveProbability: finding.falsePositiveProbability,
-      priorityScore: finding.priorityScore,
-      exploitability: finding.exploitability,
-      impactScore: finding.impactScore,
-      assetCriticality: finding.assetCriticality,
-      assetName: finding.assetName,
-      assetType: finding.assetType,
-      ethical: { ...ETHICAL_CONSTRAINTS },
-    },
-  };
 }
 
 /**

@@ -122,6 +122,12 @@ describe("buildSarifLog", () => {
     expect(reentrancy?.locations[0]?.physicalLocation.artifactLocation.uri).toBe(
       "onchain://1/0xabcdef0000000000000000000000000000000001",
     );
+    expect(xss?.fingerprints?.omnivigil).toMatch(/^[a-f0-9]{64}$/);
+    expect(xss?.ruleId).toBe("xss-dom");
+    expect(xss?.properties.detectorVersion).toBe("1");
+    expect(xss?.properties.parser).toBe("unknown");
+    expect(xss?.properties.engine).toBe("traditional");
+    expect(xss?.properties.confidence).toBe(80);
   });
 
   it("records AI confidenceScore 0–1 and GitHub security-severity", () => {
@@ -217,6 +223,8 @@ describe("compileScanReport", () => {
     const log = JSON.parse(rendered.body) as SarifLog;
     expect(log.version).toBe("2.1.0");
     expect(log.runs[0]!.results[0]!.ruleId).toBe("xss-dom");
+    expect(log.runs[0]!.results[0]!.fingerprints?.omnivigil).toBe(finding.fingerprint);
+    expect(log.runs[0]!.results[0]!.properties.detectorVersion).toBe("1");
     expect(log.runs[0]!.automationDetails?.id).toBe(`omnivigil/scan/${scan.id}`);
     const mapped = reportInputFromScan(scan, [finding], { tenantName: "Acme", projectName: "Portal" });
     expect(mapped.findings[0]!.assetName).toBe("Portal");

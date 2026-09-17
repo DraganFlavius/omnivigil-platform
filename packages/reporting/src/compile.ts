@@ -1,7 +1,7 @@
 import type { Finding, ReportFormat, Scan } from "@omnivigil/core";
 import { renderCsv } from "./csv.js";
 import { reportInputFromScan, type ScanReportContext } from "./from-core.js";
-import { renderJson } from "./json.js";
+import { omnivigilFingerprint, renderEvidencePack } from "./evidence.js";
 import { renderMarkdown } from "./markdown.js";
 import { renderPdfBytes } from "./pdf.js";
 import { renderSarif } from "./sarif.js";
@@ -15,7 +15,7 @@ export function renderPdf(input: ReportInput): RenderedReport {
   const deepDive = ranked
     .map((f) => {
       const patch = f.patchSnippet ? `\nRemediation sketch:\n${f.patchSnippet}` : "";
-      return `${f.title}\nPriority ${f.priorityScore}/100 (E${f.exploitability} × I${f.impactScore} × C${f.assetCriticality}). ${f.severity}/${f.confidence}. ${f.assetName}.\n${f.description}\nOwner Action: ${f.ownerAction}${patch}`;
+      return `${f.title}\nPriority ${f.priorityScore}/100 (E${f.exploitability} × I${f.impactScore} × C${f.assetCriticality}). ${f.severity}/${f.confidence}. ${f.assetName}.\n${f.description}\nOwner Action: ${f.ownerAction}${patch}\n${omnivigilFingerprint(f)} ${f.detectorId}`;
     })
     .join("\n\n");
   const roadmap = ranked.map((f, i) => `${i + 1}. ${f.title} — ${f.priorityScore}/100. ${f.ownerAction}`).join("\n");
@@ -42,7 +42,7 @@ export function renderPdfBuffer(input: ReportInput): Buffer {
 }
 
 export function compileReport(input: ReportInput, format: ReportFormat): RenderedReport {
-  if (format === "json") return renderJson(input);
+  if (format === "json" || format === "evidence_json") return renderEvidencePack(input, format);
   if (format === "csv") return renderCsv(input);
   if (format === "sarif") return renderSarif(input);
   if (format === "pdf") return renderPdf(input);

@@ -17,6 +17,8 @@ export interface ScanReportAsset {
 export interface ScanReportContext {
   tenantName: string;
   projectName: string;
+  tenantId?: string;
+  projectId?: string;
   assets?: ScanReportAsset[];
   attackPaths?: CorrelatedAttackPath[];
   generatedAt?: Date;
@@ -64,7 +66,7 @@ export function toActionableFinding(
   const asset = assetOf(finding, assets);
   const score = finding.confidenceScore ?? readConfidenceScore(finding.confidence, finding.evidence);
   return {
-    detectorId: detectorIdOf(finding),
+    detectorId: finding.detectorId || detectorIdOf(finding),
     engine: engineFamilyOf(finding),
     engines: enginesOf(finding),
     title: finding.title,
@@ -95,6 +97,14 @@ export function toActionableFinding(
     patchSnippet: finding.patchSnippet,
     clusterKey: finding.clusterKey ?? finding.id,
     complianceMappings: finding.complianceMappings,
+    fingerprint: finding.fingerprint,
+    detectorVersion: finding.detectorVersion,
+    parser: typeof finding.evidence.parser === "string" ? finding.evidence.parser : undefined,
+    status: finding.status,
+    scanId: finding.scanId,
+    firstSeenScanId: finding.firstSeenScanId,
+    lastSeenScanId: finding.lastSeenScanId,
+    consensusCount: finding.consensusCount,
   };
 }
 
@@ -137,6 +147,8 @@ export function reportInputFromScan(
     tenantName: context.tenantName,
     projectName: context.projectName,
     generatedAt: context.generatedAt ?? new Date(),
+    tenantId: context.tenantId,
+    projectId: context.projectId,
     scanId: scan.id,
     scanEngine: scan.engine,
     scanStatus: scan.status,

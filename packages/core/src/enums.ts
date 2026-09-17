@@ -70,7 +70,7 @@ export type RemediationStatus = (typeof REMEDIATION_STATUSES)[number];
 export const REPORT_STATUSES = ["draft", "generating", "final", "failed"] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
 
-export const REPORT_FORMATS = ["json", "markdown", "pdf", "sarif", "csv"] as const;
+export const REPORT_FORMATS = ["json", "markdown", "pdf", "sarif", "csv", "evidence_json"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
 export const WORKFLOW_STAGES = [

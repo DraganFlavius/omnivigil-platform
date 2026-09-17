@@ -15,7 +15,7 @@ export class ReportsController {
   @Post()
   @Auth("report:create")
   @ApiOperation({
-    summary: "Compile an owner-only report (markdown, JSON, CSV, SARIF, or PDF) from tenant findings.",
+    summary: "Compile an owner-only report (markdown, JSON evidence pack, CSV, SARIF, or PDF) from tenant findings.",
   })
   create(
     @CurrentUser() user: AuthenticatedPrincipal,

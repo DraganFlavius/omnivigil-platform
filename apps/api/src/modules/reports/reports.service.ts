@@ -14,6 +14,7 @@ import {
   contentTypeFor,
   pathsFrom,
   renderOwnerReport,
+  storedReportFormat,
   toActionableFinding,
 } from "./report-compile";
 
@@ -110,6 +111,9 @@ export class ReportsService {
           title: data.title ?? `OmniVigil assessment — ${project.name}`,
           tenantName: project.tenant.name,
           projectName: project.name,
+          tenantId: principal.tenantId,
+          projectId: data.projectId,
+          scanId: data.scanId,
           findings,
           attackPaths: pathsFrom(pathRows),
           timeline: Object.entries(stages).map(([stage, report]) => ({
@@ -129,7 +133,7 @@ export class ReportsService {
           title: rendered.title.slice(0, 240),
           summary: rendered.summary,
           status: "final",
-          format: data.format,
+          format: storedReportFormat(data.format),
           body: rendered.body,
           createdBy: principal.userId,
           updatedBy: principal.userId,
@@ -183,6 +187,7 @@ export class ReportsService {
 function extension(format: string): string {
   if (format === "markdown") return "md";
   if (format === "sarif") return "sarif.json";
+  if (format === "evidence_json") return "json";
   return format;
 }
 
