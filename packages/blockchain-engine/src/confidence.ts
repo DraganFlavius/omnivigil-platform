@@ -67,7 +67,7 @@ export function mergeFindings(groups: EngineFindingDraft[][]): EngineFindingDraf
         });
         continue;
       }
-      const engines = [...new Set([...existing.engines, ...finding.engines])] as EngineId[];
+      const engines = [...new Set<EngineId>([...existing.engines, ...finding.engines])];
       const confidence = capUnverifiedParserConfidence(
         scoreAgreement(Math.max(existing.confidence, finding.confidence), engines.length),
         engines,

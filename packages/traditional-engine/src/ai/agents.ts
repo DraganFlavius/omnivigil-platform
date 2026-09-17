@@ -1,10 +1,20 @@
 import { makeFinding, sourceLoc } from "../findings.js";
 import { clamp, scoreAgreement } from "../confidence.js";
-import type { EngineAttackPath, EngineFindingDraft, TraditionalScanInput } from "../types.js";
+import type {
+  EngineAttackPath,
+  EngineFindingDraft,
+  TraditionalEngineId,
+  TraditionalScanInput,
+} from "../types.js";
 
 export interface AgentContext {
   input: TraditionalScanInput;
   sourcePreview: string;
+}
+
+function enginesWithAi(engines: readonly TraditionalEngineId[]): TraditionalEngineId[] {
+  const ai: TraditionalEngineId = "omnivigil-ai";
+  return engines.includes(ai) ? [...engines] : [...engines, ai];
 }
 
 function bump(finding: EngineFindingDraft, delta: number, note: string): EngineFindingDraft {
@@ -13,7 +23,7 @@ function bump(finding: EngineFindingDraft, delta: number, note: string): EngineF
     ...finding,
     confidence,
     falsePositiveProbability: clamp(100 - confidence),
-    engines: finding.engines.includes("omnivigil-ai") ? finding.engines : [...finding.engines, "omnivigil-ai"],
+    engines: enginesWithAi(finding.engines),
     evidence: {
       ...finding.evidence,
       aiNotes: [...(Array.isArray(finding.evidence.aiNotes) ? (finding.evidence.aiNotes as string[]) : []), note],
