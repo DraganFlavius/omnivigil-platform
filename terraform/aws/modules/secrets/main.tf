@@ -51,14 +51,16 @@ resource "aws_secretsmanager_secret" "app" {
 resource "aws_secretsmanager_secret_version" "app" {
   secret_id = aws_secretsmanager_secret.app.id
   secret_string = jsonencode({
-    DATABASE_URL = "postgresql://${var.rds_username}:${var.database_password}@${var.rds_endpoint}:${var.rds_port}/${var.rds_database_name}?schema=public"
-    REDIS_URL    = "rediss://${var.redis_primary_endpoint}:6379"
-    OMNIVIGIL_JWT_SECRET_REF      = "aws:${var.name}/app#OMNIVIGIL_JWT_SECRET"
-    OMNIVIGIL_API_KEY_PEPPER_REF  = "aws:${var.name}/app#OMNIVIGIL_API_KEY_PEPPER"
+    DATABASE_URL                    = "postgresql://${var.rds_username}:${var.database_password}@${var.rds_endpoint}:${var.rds_port}/${var.rds_database_name}?schema=public"
+    REDIS_URL                       = "rediss://${var.redis_primary_endpoint}:6379"
+    OMNIVIGIL_JWT_SECRET_REF        = "aws:${var.name}/app#OMNIVIGIL_JWT_SECRET"
+    OMNIVIGIL_API_KEY_PEPPER_REF    = "aws:${var.name}/app#OMNIVIGIL_API_KEY_PEPPER"
     OMNIVIGIL_EVIDENCE_HMAC_KEY_REF = "aws:${var.name}/app#OMNIVIGIL_EVIDENCE_HMAC_KEY"
-    OMNIVIGIL_JWT_SECRET          = "REPLACE-IN-FIRST-ROTATION-32BYTES-MIN"
-    OMNIVIGIL_API_KEY_PEPPER      = "REPLACE-IN-FIRST-ROTATION-32BYTES-MIN"
-    OMNIVIGIL_EVIDENCE_HMAC_KEY   = "REPLACE-IN-FIRST-ROTATION-32BYTES-MIN"
+    OMNIVIGIL_JWT_SECRET            = "REPLACE-IN-FIRST-ROTATION-32BYTES-MIN"
+    OMNIVIGIL_API_KEY_PEPPER        = "REPLACE-IN-FIRST-ROTATION-32BYTES-MIN"
+    OMNIVIGIL_EVIDENCE_HMAC_KEY     = "REPLACE-IN-FIRST-ROTATION-32BYTES-MIN"
+    OMNIVIGIL_AI_API_KEY            = "REPLACE-IN-FIRST-ROTATION"
+    POSTGRES_PASSWORD               = var.database_password
   })
 }
 
@@ -89,8 +91,8 @@ resource "aws_iam_role" "irsa" {
 
 data "aws_iam_policy_document" "secrets_read" {
   statement {
-    sid     = "ReadAppSecret"
-    actions = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
+    sid       = "ReadAppSecret"
+    actions   = ["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]
     resources = [aws_secretsmanager_secret.app.arn]
   }
   statement {
@@ -112,4 +114,8 @@ output "app_secret_arn" {
 
 output "irsa_role_arn" {
   value = aws_iam_role.irsa.arn
+}
+
+output "irsa_role_name" {
+  value = aws_iam_role.irsa.name
 }

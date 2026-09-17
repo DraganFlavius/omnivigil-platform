@@ -16,6 +16,7 @@ Creates:
 - RDS PostgreSQL 16, encrypted, private, Multi-AZ outside `dev`
 - ElastiCache Redis 7 with encryption at rest and TLS in transit
 - KMS CMKs (rotation enabled) and Secrets Manager placeholders
+- S3 buckets for scan artifacts and reports (`block_public_acls`, versioning, KMS SSE)
 
 Wire Helm `secretName` to the Secrets Manager ARN via External Secrets / CSI.
 IRSA role output `irsa_role_arn` is intended for ServiceAccount `omnivigil/omnivigil`.

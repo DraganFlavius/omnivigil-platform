@@ -1,6 +1,6 @@
 apiVersion: v2
 name: omnivigil
-description: OmniVigil control plane (API, web, worker) with zero-trust NetworkPolicy, PDB, and HPA
+description: OmniVigil control plane with zero-trust NetworkPolicy, Secrets Store CSI, optional in-cluster Postgres, PDB, and HPA
 type: application
-version: 0.2.0
+version: 0.3.0
 appVersion: "0.1.0"

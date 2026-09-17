@@ -17,6 +17,7 @@ import { assertSsoConfig, readJwtPayload, validateOidcClaims } from "@omnivigil/
 import type { Tenant as TenantRow, User as UserRow } from "@prisma/client";
 import type { Env } from "../../config/env";
 import { generateApiKey, hashApiKey, hashPassword, looksLikeApiKey, verifyPassword } from "../../common/crypto";
+import { parseAccessTokenPayload, principalMatchesToken } from "../../common/access-token";
 import { randomBytes } from "node:crypto";
 import { isUniqueViolation } from "../../common/http";
 import { toPrincipal, toTenant, toUser } from "../../common/mappers";
@@ -25,6 +26,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 interface JwtPayload {
   sub: string;
   tid: string;
+  tenant_id: string;
   role: AuthenticatedPrincipal["role"];
   email: string;
   name: string;
@@ -251,9 +253,14 @@ export class AuthService {
 
   private async authenticateJwt(token: string): Promise<AuthenticatedPrincipal> {
     try {
-      const payload = await this.jwt.verifyAsync<JwtPayload>(token);
+      const raw = await this.jwt.verifyAsync<Record<string, unknown>>(token, {
+        algorithms: ["HS256"],
+        issuer: this.config.get("OMNIVIGIL_JWT_ISSUER", { infer: true }),
+        audience: this.config.get("OMNIVIGIL_JWT_AUDIENCE", { infer: true }),
+      });
+      const claims = parseAccessTokenPayload(raw);
       const user = await this.prisma.user.findFirst({
-        where: { id: payload.sub, tenantId: payload.tid, deletedAt: null },
+        where: { id: claims.sub, tenantId: claims.tid, deletedAt: null },
       });
       if (!user) {
         throw new AppError("unauthorized", "invalid token");
@@ -264,7 +271,11 @@ export class AuthService {
       if (!tenant) {
         throw new AppError("forbidden", "tenant is not active");
       }
-      return toPrincipal(user, "jwt");
+      const principal = toPrincipal(user, "jwt");
+      if (!principalMatchesToken(claims, principal)) {
+        throw new AppError("unauthorized", "token principal mismatch");
+      }
+      return principal;
     } catch (error) {
       if (error instanceof AppError) {
         throw error;
@@ -298,6 +309,7 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync({
       sub: user.id,
       tid: tenant.id,
+      tenant_id: tenant.id,
       role: user.role,
       email: user.email,
       name: user.name,

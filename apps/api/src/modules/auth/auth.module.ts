@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { JwtModule } from "@nestjs/jwt";
 import { AuthGuard } from "../../common/auth.guard";
 import { PermissionsGuard } from "../../common/permissions.guard";
+import { RolesGuard } from "../../common/roles.guard";
 import type { Env } from "../../config/env";
 import { AuthController } from "./auth.controller";
 import { AuthService } from "./auth.service";
@@ -15,11 +16,13 @@ import { AuthService } from "./auth.service";
       useFactory: (config: ConfigService<Env, true>) => ({
         secret: config.get("OMNIVIGIL_JWT_SECRET", { infer: true }),
         signOptions: {
+          algorithm: "HS256",
           issuer: config.get("OMNIVIGIL_JWT_ISSUER", { infer: true }),
           audience: config.get("OMNIVIGIL_JWT_AUDIENCE", { infer: true }),
           expiresIn: config.get("OMNIVIGIL_JWT_TTL_SECONDS", { infer: true }),
         },
         verifyOptions: {
+          algorithms: ["HS256"],
           issuer: config.get("OMNIVIGIL_JWT_ISSUER", { infer: true }),
           audience: config.get("OMNIVIGIL_JWT_AUDIENCE", { infer: true }),
         },
@@ -27,7 +30,7 @@ import { AuthService } from "./auth.service";
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AuthGuard, PermissionsGuard],
-  exports: [AuthService, AuthGuard, PermissionsGuard, JwtModule],
+  providers: [AuthService, AuthGuard, PermissionsGuard, RolesGuard],
+  exports: [AuthService, AuthGuard, PermissionsGuard, RolesGuard, JwtModule],
 })
 export class AuthModule {}

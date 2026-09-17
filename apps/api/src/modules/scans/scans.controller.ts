@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { createScanSchema, listScansQuerySchema, type AuthenticatedPrincipal } from "@omnivigil/core";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
+import { Roles } from "../../common/roles.decorator";
 import { ZodPipe } from "../../common/zod-pipe";
 import { ScansService } from "./scans.service";
 
@@ -13,9 +14,10 @@ export class ScansController {
 
   @Post()
   @Auth("scan:create")
+  @Roles("owner", "admin")
   @ApiOperation({
     summary:
-      "Enqueue a scan. blockchain and traditional engines run their respective assets; orchestrated runs both in parallel through correlation, AI refinement, attack graphs, and report generation.",
+      "Enqueue a scan. Restricted to Owner and Admin. Blockchain and traditional engines run their respective assets; orchestrated runs both in parallel through correlation, AI refinement, attack graphs, and report generation.",
   })
   create(
     @CurrentUser() user: AuthenticatedPrincipal,

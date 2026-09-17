@@ -49,6 +49,17 @@ output "kms_key_arns" {
     rds     = module.kms.rds_key_arn
     redis   = module.kms.redis_key_arn
     secrets = module.kms.secrets_key_arn
+    s3      = module.kms.s3_key_arn
   }
   description = "Customer-managed KMS keys."
+}
+
+output "scan_artifact_bucket" {
+  value       = module.s3.artifact_bucket_id
+  description = "Private KMS-encrypted bucket for scan artifacts."
+}
+
+output "report_bucket" {
+  value       = module.s3.report_bucket_id
+  description = "Private KMS-encrypted bucket for generated reports."
 }

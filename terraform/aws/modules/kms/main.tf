@@ -73,6 +73,18 @@ resource "aws_kms_alias" "secrets" {
   target_key_id = aws_kms_key.secrets.key_id
 }
 
+resource "aws_kms_key" "s3" {
+  description             = "${var.name} S3 scan artifacts and reports"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+  policy                  = local.key_policy
+}
+
+resource "aws_kms_alias" "s3" {
+  name          = "alias/${var.name}-s3"
+  target_key_id = aws_kms_key.s3.key_id
+}
+
 output "eks_key_arn" {
   value = aws_kms_key.eks.arn
 }
@@ -87,4 +99,8 @@ output "redis_key_arn" {
 
 output "secrets_key_arn" {
   value = aws_kms_key.secrets.arn
+}
+
+output "s3_key_arn" {
+  value = aws_kms_key.s3.arn
 }

@@ -105,6 +105,20 @@ spec:
         - protocol: TCP
           port: 5432
     - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: omnivigil-postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: omnivigil-worker
+      ports:
+        - protocol: TCP
+          port: {{ .Values.worker.metricsPort }}
+    - to:
         - ipBlock:
             cidr: {{ .Values.networkPolicy.redisCidr | quote }}
       ports:
@@ -143,6 +157,9 @@ spec:
     - Egress
   ingress:
     - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: omnivigil-api
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace | quote }}
@@ -153,6 +170,13 @@ spec:
     - to:
         - ipBlock:
             cidr: {{ .Values.networkPolicy.postgresCidr | quote }}
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: omnivigil-postgres
       ports:
         - protocol: TCP
           port: 5432
@@ -209,6 +233,41 @@ spec:
     - to:
         - ipBlock:
             cidr: {{ .Values.networkPolicy.postgresCidr | quote }}
+      ports:
+        - protocol: TCP
+          port: 5432
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: omnivigil-postgres
+      ports:
+        - protocol: TCP
+          port: 5432
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: omnivigil-postgres
+  labels:
+    {{- include "omnivigil.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: omnivigil-postgres
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: omnivigil-api
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: omnivigil-worker
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: migrate
       ports:
         - protocol: TCP
           port: 5432

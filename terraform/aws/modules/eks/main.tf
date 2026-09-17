@@ -132,7 +132,7 @@ resource "aws_iam_openid_connect_provider" "this" {
 }
 
 resource "aws_launch_template" "nodes" {
-  name_prefix            = "${var.name}-eks-nodes-"
+  name_prefix = "${var.name}-eks-nodes-"
   vpc_security_group_ids = [
     var.node_security_group_id,
     aws_eks_cluster.this.vpc_config[0].cluster_security_group_id,

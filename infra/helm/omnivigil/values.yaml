@@ -104,6 +104,37 @@ env:
 
 secretName: omnivigil-api
 
+secretProvider:
+  enabled: true
+  className: omnivigil-app
+  provider: aws
+  aws:
+    secretName: omnivigil-prod/app
+  azure:
+    clientId: ""
+    keyVaultName: ""
+    tenantId: ""
+  vault:
+    address: ""
+    role: omnivigil
+    secretPath: secret/data/omnivigil/app
+
+postgres:
+  # In-cluster PostgreSQL is a lab/failover skeleton. Production uses RDS.
+  enabled: false
+  image: postgres:16-alpine
+  database: omnivigil
+  username: omnivigil
+  storage: 20Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+
 probes:
   livenessPath: /health
   readinessPath: /ready

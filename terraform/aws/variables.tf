@@ -46,33 +46,33 @@ variable "node_instance_types" {
 }
 
 variable "node_desired_size" {
-  type        = number
-  default     = 2
+  type    = number
+  default = 2
 }
 
 variable "node_min_size" {
-  type        = number
-  default     = 2
+  type    = number
+  default = 2
 }
 
 variable "node_max_size" {
-  type        = number
-  default     = 4
+  type    = number
+  default = 4
 }
 
 variable "rds_instance_class" {
-  type        = string
-  default     = "db.t3.medium"
+  type    = string
+  default = "db.t3.medium"
 }
 
 variable "rds_allocated_storage" {
-  type        = number
-  default     = 50
+  type    = number
+  default = 50
 }
 
 variable "redis_node_type" {
-  type        = string
-  default     = "cache.t3.medium"
+  type    = string
+  default = "cache.t3.medium"
 }
 
 variable "enable_nat_per_az" {

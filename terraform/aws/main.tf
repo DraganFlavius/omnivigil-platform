@@ -81,3 +81,11 @@ module "secrets" {
   rds_username           = module.rds.username
   redis_primary_endpoint = module.elasticache.primary_endpoint
 }
+
+module "s3" {
+  source         = "./modules/s3"
+  name           = local.name
+  kms_key_arn    = module.kms.s3_key_arn
+  irsa_role_name = module.secrets.irsa_role_name
+  force_destroy  = var.environment == "dev"
+}

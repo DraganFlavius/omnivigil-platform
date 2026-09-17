@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasPermission } from "./rbac.js";
+import { hasAnyRole, hasPermission, rolesForPermission } from "./rbac.js";
 
 describe("RBAC", () => {
   it("grants owners every permission including tenant deletion", () => {
@@ -12,8 +12,10 @@ describe("RBAC", () => {
     expect(hasPermission("admin", "project:create")).toBe(true);
   });
 
-  it("allows analysts to create scans but not projects", () => {
-    expect(hasPermission("analyst", "scan:create")).toBe(true);
+  it("allows analysts to triage findings but not create scans or projects", () => {
+    expect(hasPermission("analyst", "finding:update")).toBe(true);
+    expect(hasPermission("analyst", "scan:create")).toBe(false);
+    expect(hasPermission("analyst", "scan:read")).toBe(true);
     expect(hasPermission("analyst", "project:create")).toBe(false);
   });
 
@@ -35,5 +37,15 @@ describe("RBAC", () => {
     expect(hasPermission("admin", "settings:update")).toBe(true);
     expect(hasPermission("admin", "compliance:export")).toBe(true);
     expect(hasPermission("viewer", "compliance:export")).toBe(false);
+  });
+
+  it("treats owner and admin as the scan-initiation roles", () => {
+    expect(hasAnyRole("owner", ["owner", "admin"])).toBe(true);
+    expect(hasAnyRole("admin", ["owner", "admin"])).toBe(true);
+    expect(hasAnyRole("analyst", ["owner", "admin"])).toBe(false);
+    expect(hasAnyRole("viewer", ["owner", "admin"])).toBe(false);
+    expect(rolesForPermission("scan:create")).toEqual(["owner", "admin"]);
+    expect(rolesForPermission("finding:read")).toEqual(["owner", "admin", "analyst", "viewer"]);
+    expect(rolesForPermission("finding:update")).toEqual(["owner", "admin", "analyst"]);
   });
 });

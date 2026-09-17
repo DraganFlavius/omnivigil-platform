@@ -28,10 +28,13 @@ describe("environment validation", () => {
 });
 
 describe("permission matrix used by API guards", () => {
-  it("blocks viewers from creating scans", () => {
+  it("restricts scan creation to owner and admin; viewers are read-only", () => {
     expect(hasPermission("viewer", "scan:create")).toBe(false);
-    expect(hasPermission("analyst", "scan:create")).toBe(true);
+    expect(hasPermission("analyst", "scan:create")).toBe(false);
+    expect(hasPermission("admin", "scan:create")).toBe(true);
+    expect(hasPermission("owner", "scan:create")).toBe(true);
     expect(hasPermission("admin", "settings:update")).toBe(true);
+    expect(hasPermission("viewer", "finding:read")).toBe(true);
     expect(hasPermission("viewer", "report:read")).toBe(true);
     expect(hasPermission("viewer", "audit:read")).toBe(false);
     expect(hasPermission("analyst", "compliance:export")).toBe(true);

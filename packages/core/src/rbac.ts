@@ -1,4 +1,4 @@
-import type { UserRole } from "./enums.js";
+import { USER_ROLES, type UserRole } from "./enums.js";
 
 /**
  * Fine-grained permissions. Roles are a convenience grouping, not the authorization primitive.
@@ -43,7 +43,6 @@ const ANALYST: Permission[] = [
   "tenant:read",
   "project:read",
   "asset:read",
-  "scan:create",
   "scan:read",
   "finding:read",
   "finding:update",
@@ -72,6 +71,15 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
 
 export function hasPermission(role: UserRole, permission: Permission): boolean {
   return ROLE_PERMISSIONS[role].includes(permission);
+}
+
+export function hasAnyRole(role: UserRole, allowed: readonly UserRole[]): boolean {
+  return allowed.includes(role);
+}
+
+/** Roles that carry a given permission. Used by API route guards. */
+export function rolesForPermission(permission: Permission): UserRole[] {
+  return USER_ROLES.filter((role) => hasPermission(role, permission));
 }
 
 export function assertPermission(role: UserRole, permission: Permission): void {

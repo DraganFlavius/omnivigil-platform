@@ -15,6 +15,9 @@ export class AuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<{
       headers: Record<string, string | string[] | undefined>;
       user?: AuthenticatedPrincipal;
+      tenantId?: string;
+      tenant_id?: string;
+      role?: AuthenticatedPrincipal["role"];
     }>();
     const header = headerValue(request.headers.authorization);
     const apiKeyHeader = headerValue(request.headers["x-api-key"]);
@@ -28,6 +31,9 @@ export class AuthGuard implements CanActivate {
     }
 
     request.user = await this.auth.authenticate(token);
+    request.tenantId = request.user.tenantId;
+    request.tenant_id = request.user.tenantId;
+    request.role = request.user.role;
     return true;
   }
 }

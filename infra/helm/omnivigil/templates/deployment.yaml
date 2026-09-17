@@ -119,9 +119,22 @@ spec:
                   name: {{ .Values.secretName }}
                   key: OMNIVIGIL_VAULT_TOKEN
                   optional: true
+            - name: OMNIVIGIL_AI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: OMNIVIGIL_AI_API_KEY
+                  optional: true
+            - name: OMNIVIGIL_AI_PROVIDER
+              value: mock
+            - name: OMNIVIGIL_JWT_ISSUER
+              value: omnivigil
+            - name: OMNIVIGIL_JWT_AUDIENCE
+              value: omnivigil-api
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- include "omnivigil.secretsVolumeMount" . | nindent 12 }}
           livenessProbe:
             httpGet:
               path: {{ .Values.probes.livenessPath }}
@@ -134,3 +147,4 @@ spec:
             {{- toYaml .Values.resources | nindent 12 }}
       volumes:
         {{- include "omnivigil.tmpVolume" . | nindent 8 }}
+        {{- include "omnivigil.secretsVolume" . | nindent 8 }}

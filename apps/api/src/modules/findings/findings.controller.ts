@@ -7,6 +7,7 @@ import {
 } from "@omnivigil/core";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
+import { Roles } from "../../common/roles.decorator";
 import { ZodPipe } from "../../common/zod-pipe";
 import { FindingsService } from "./findings.service";
 
@@ -17,6 +18,7 @@ export class FindingsController {
 
   @Get()
   @Auth("finding:read")
+  @Roles("owner", "admin", "analyst", "viewer")
   @ApiOperation({
     summary: "List findings for the current tenant, ranked by priority score.",
   })
@@ -29,6 +31,7 @@ export class FindingsController {
 
   @Patch(":id/feedback")
   @Auth("finding:update")
+  @Roles("owner", "admin", "analyst")
   @ApiOperation({
     summary: "Record Confirm, Mark as False Positive, or Mitigated. Feeds the ML retraining dataset.",
   })
@@ -42,6 +45,7 @@ export class FindingsController {
 
   @Get(":id/feedback")
   @Auth("finding:read")
+  @Roles("owner", "admin", "analyst", "viewer")
   @ApiOperation({ summary: "List triage feedback for a finding." })
   listFeedback(
     @CurrentUser() user: AuthenticatedPrincipal,
@@ -52,6 +56,7 @@ export class FindingsController {
 
   @Get(":id")
   @Auth("finding:read")
+  @Roles("owner", "admin", "analyst", "viewer")
   @ApiOperation({ summary: "Get a finding including owner action, patch sketch, priority, and compliance mappings." })
   get(
     @CurrentUser() user: AuthenticatedPrincipal,
