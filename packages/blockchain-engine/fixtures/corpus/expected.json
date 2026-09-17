@@ -1,0 +1,201 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "file": "reentrancy/classic-cei.sol",
+      "expect": [
+        {
+          "detectorId": "reentrancy-cei",
+          "fingerprint": "4519ceb3235cddadf53ef66c02f190886903f6530c4fcffbd71936dc154b2a6f"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "reentrancy/inherited-parent-withdraw.sol",
+      "expect": [
+        {
+          "detectorId": "reentrancy-cei",
+          "fingerprint": "6e43d7f3a8fc40ee5a4aa3a5e79d725505064d412c3f445ac5a522d4d69019df"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "reentrancy/readonly-view.sol",
+      "expect": [
+        { "detectorId": "reentrancy-cei" },
+        {
+          "detectorId": "reentrancy-readonly",
+          "fingerprint": "42820860311d61c34761e31797b8e8d715a42873c8ad7f5ecec766e0e34ff149"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "reentrancy/cross-entry.sol",
+      "expect": [{ "detectorId": "reentrancy-cei" }],
+      "forbid": []
+    },
+    {
+      "file": "reentrancy/fake-guard-name.sol",
+      "expect": [
+        {
+          "detectorId": "reentrancy-cei",
+          "fingerprint": "daceddfd9d2ec6f089d64d7f26efc86f71866c60f035a92a8b00a25320248f35"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "reentrancy/oz-guard.sol",
+      "expect": [],
+      "forbid": ["reentrancy-cei", "reentrancy-readonly"]
+    },
+    {
+      "file": "reentrancy/cei-correct.sol",
+      "expect": [],
+      "forbid": ["reentrancy-cei", "reentrancy-readonly"]
+    },
+    {
+      "file": "reentrancy/view-only.sol",
+      "expect": [],
+      "forbid": ["reentrancy-cei", "reentrancy-readonly"]
+    },
+    {
+      "file": "reentrancy/guarded-child.sol",
+      "expect": [],
+      "forbid": ["reentrancy-cei", "reentrancy-readonly"]
+    },
+    {
+      "file": "reentrancy/modifier-with-args.sol",
+      "expect": [],
+      "forbid": ["reentrancy-cei", "reentrancy-readonly"]
+    },
+    {
+      "file": "access/missing-onlyowner.sol",
+      "expect": [
+        {
+          "detectorId": "access-control-missing",
+          "fingerprint": "b92cf3250c2d5931d042031aa918fafa1869130c5603e7bb4b5ac3f1e6617358"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "access/tx-origin.sol",
+      "expect": [
+        {
+          "detectorId": "tx-origin-auth",
+          "fingerprint": "118950a59b1df732eea96a500ca2b9a8b690e0cee918a66c16c052eba596a550"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "access/delegatecall-user.sol",
+      "expect": [
+        {
+          "detectorId": "delegatecall-untrusted",
+          "fingerprint": "5c3dcea8ff064ab79399b98148404afb8397784ee46d751f478154c2169142e8"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "access/uups-uninit.sol",
+      "expect": [
+        {
+          "detectorId": "upgradeability-uninitialized",
+          "fingerprint": "139eddfde4dd743cf6aa4b76ce538b561412788f22b3d99734abe42fd43da057"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "access/oz-ownable.sol",
+      "expect": [],
+      "forbid": [
+        "access-control-missing",
+        "delegatecall-untrusted",
+        "upgradeability-uninitialized",
+        "tx-origin-auth"
+      ]
+    },
+    {
+      "file": "access/cei-owner-ok.sol",
+      "expect": [],
+      "forbid": [
+        "access-control-missing",
+        "delegatecall-untrusted",
+        "upgradeability-uninitialized",
+        "tx-origin-auth"
+      ]
+    },
+    {
+      "file": "access/delegatecall-immutable.sol",
+      "expect": [],
+      "forbid": [
+        "access-control-missing",
+        "delegatecall-untrusted",
+        "upgradeability-uninitialized",
+        "tx-origin-auth"
+      ]
+    },
+    {
+      "file": "access/initialized.sol",
+      "expect": [],
+      "forbid": [
+        "access-control-missing",
+        "delegatecall-untrusted",
+        "upgradeability-uninitialized",
+        "tx-origin-auth"
+      ]
+    },
+    {
+      "file": "defi/spot-solvency.sol",
+      "expect": [
+        {
+          "detectorId": "oracle-manipulation",
+          "fingerprint": "b447762a7882063b915094f5c215eafdab9ba394e1d169fa7baa1964ad887981"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "defi/first-deposit-inflate.sol",
+      "expect": [
+        {
+          "detectorId": "donation-attack",
+          "fingerprint": "5a0b1b6edfae8a49916b46a9064ecea23f8951e241ca1ab70183c1e9cbdc6737"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "defi/latest-answer-raw.sol",
+      "expect": [
+        {
+          "detectorId": "oracle-manipulation",
+          "fingerprint": "a2c3ddb3332f27f8a726a9c66c38282e7cf2017724f54459648e0b93ba68a391"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "defi/twap-fresh.sol",
+      "expect": [],
+      "forbid": ["oracle-manipulation", "donation-attack"]
+    },
+    {
+      "file": "defi/accounted-vault.sol",
+      "expect": [],
+      "forbid": ["oracle-manipulation", "donation-attack"]
+    },
+    {
+      "file": "defi/view-spot-price.sol",
+      "expect": [],
+      "forbid": ["oracle-manipulation", "donation-attack"]
+    }
+  ]
+}

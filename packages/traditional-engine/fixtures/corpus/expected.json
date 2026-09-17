@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "file": "js/xss-innerhtml.ts",
+      "expect": [
+        {
+          "detectorId": "xss-dom",
+          "fingerprint": "c4ca557ac27b502f4f140a40a91763f722827760829bf34b396a9a20af8e60ff"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "js/xss-dng.ts",
+      "expect": [
+        {
+          "detectorId": "xss-dom",
+          "fingerprint": "4e66a61e5e1c0b74fdaccc61b2dfc178463eed40319517ff01a93e705fbee94f"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "js/secret-literal.ts",
+      "expect": [
+        {
+          "detectorId": "secrets-hardcoded",
+          "fingerprint": "75b8c9408a15b0789736e6ef1a871582e78ffe7a50a73b8a1075ec9e9f93177e"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "js/proc-exec.ts",
+      "expect": [
+        {
+          "detectorId": "command-injection",
+          "fingerprint": "b7412fcb846141683d1be0aa824e4fb21f03bb2a56ff471e3d57b42d49fd6dc7"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "js/xss-sanitized.tsx",
+      "expect": [],
+      "forbid": ["xss-dom", "secrets-hardcoded", "command-injection"]
+    },
+    {
+      "file": "js/xss-static.ts",
+      "expect": [],
+      "forbid": ["xss-dom", "secrets-hardcoded", "command-injection"]
+    },
+    {
+      "file": "js/env-name.ts",
+      "expect": [],
+      "forbid": ["xss-dom", "secrets-hardcoded", "command-injection"]
+    },
+    {
+      "file": "js/proc-literal.ts",
+      "expect": [],
+      "forbid": ["xss-dom", "secrets-hardcoded", "command-injection"]
+    }
+  ]
+}
