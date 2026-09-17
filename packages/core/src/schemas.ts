@@ -297,6 +297,7 @@ export const listReportsQuerySchema = z.object({
 
 export const dashboardQuerySchema = z.object({
   projectId: uuidSchema.optional(),
+  scanId: uuidSchema.optional(),
 });
 
 export const ssoConfigSchema = z.object({
@@ -353,6 +354,8 @@ export const listFindingsQuerySchema = z.object({
   severity: z.enum(SEVERITIES).optional(),
   status: z.enum(FINDING_STATUSES).optional(),
   confidenceMin: z.coerce.number().int().min(0).max(100).optional(),
+  /** Inclusive cap on `falsePositiveProbability` (e.g. 80 hides likely false positives). */
+  falsePositiveMax: z.coerce.number().int().min(0).max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });

@@ -1,8 +1,12 @@
-export { compileReport, renderPdf, PACKAGE_ID, PACKAGE_IMPLEMENTED } from "./compile.js";
+export { compileReport, compileScanReport, renderPdf, renderPdfBuffer, PACKAGE_ID, PACKAGE_IMPLEMENTED } from "./compile.js";
 export { renderMarkdown } from "./markdown.js";
 export { renderJson } from "./json.js";
 export { renderCsv } from "./csv.js";
-export { renderSarif } from "./sarif.js";
+export { renderSarif, buildSarifLog } from "./sarif.js";
+export { SARIF_SCHEMA_URI, SARIF_VERSION } from "./sarif-types.js";
+export type { SarifLog, SarifResult, SarifRun } from "./sarif-types.js";
 export { renderPdfBytes } from "./pdf.js";
 export { executiveSummary, severityCounts } from "./summary.js";
+export { reportInputFromScan, toActionableFinding, clustersFrom, averageConfidenceScore } from "./from-core.js";
+export type { ScanReportContext, ScanReportAsset } from "./from-core.js";
 export type { ReportInput, RenderedReport } from "./types.js";

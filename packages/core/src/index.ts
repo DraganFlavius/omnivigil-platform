@@ -3,6 +3,7 @@ export * from "./constants.js";
 export * from "./errors.js";
 export * from "./rbac.js";
 export * from "./priority.js";
+export * from "./confidence.js";
 export * from "./schemas.js";
 export * from "./validation.js";
 export * from "./input-guard.js";

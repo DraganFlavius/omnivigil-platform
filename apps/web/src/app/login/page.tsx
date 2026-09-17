@@ -8,7 +8,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiFetch } from "@/lib/api";
-import { setToken } from "@/lib/session";
+import { decodeAccessToken } from "@/lib/jwt";
+import { tenantHome } from "@/lib/paths";
+import { persistSession } from "@/lib/session";
 
 interface LoginResponse {
   accessToken: string;
@@ -30,8 +32,10 @@ export default function LoginPage() {
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      setToken(result.accessToken);
-      router.push("/dashboard");
+      await persistSession(result.accessToken);
+      const tenantId = decodeAccessToken(result.accessToken)?.tid;
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.push(next && next.startsWith("/") ? next : tenantId ? tenantHome(tenantId) : "/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Unable to sign in.");
     } finally {

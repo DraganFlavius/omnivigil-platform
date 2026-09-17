@@ -30,7 +30,7 @@ export function renderMarkdown(input: ReportInput): RenderedReport {
       `### ${f.title}`,
       "",
       `- **Priority:** ${f.priorityScore}/100 (exploitability ${f.exploitability} × impact ${f.impactScore} × criticality ${f.assetCriticality})`,
-      `- **Severity / confidence:** ${f.severity} / ${f.confidence}`,
+      `- **Severity / AI confidence:** ${f.severity} / ${f.confidence}/100 (${typeof f.evidence.confidenceScore === "number" ? (f.evidence.confidenceScore as number) : (f.confidence / 100).toFixed(2)} score)`,
       `- **Asset:** ${f.assetName} (${f.assetType})`,
       `- **CWE:** ${f.cweIds.join(", ") || "—"}`,
       `- **Engine:** ${f.engines.join(", ")}`,

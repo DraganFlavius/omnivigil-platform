@@ -10,3 +10,17 @@ export function setToken(token: string): void {
 export function clearToken(): void {
   window.sessionStorage.removeItem("omnivigil.token");
 }
+
+export async function persistSession(token: string): Promise<void> {
+  setToken(token);
+  await fetch("/api/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function endSession(): Promise<void> {
+  clearToken();
+  await fetch("/api/session", { method: "DELETE" });
+}

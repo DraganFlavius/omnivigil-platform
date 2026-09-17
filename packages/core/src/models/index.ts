@@ -16,6 +16,7 @@ export type {
   Finding,
   FindingEvidence,
   FindingLocation,
+  FindingAssetSummary,
   SourceLocation,
   ContractLocation,
   ComplianceMapping,

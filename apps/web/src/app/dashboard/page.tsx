@@ -44,6 +44,8 @@ interface DashboardPayload {
   findingCount: number;
   openCount: number;
   severity: SeverityCounts;
+  averageConfidence?: number;
+  averageConfidenceScore?: number;
   priorityBuckets: { urgent: number; scheduled: number; backlog: number };
   attackPaths: AttackPathView[];
   timeline: WorkflowView[];
@@ -99,7 +101,11 @@ export default function DashboardPage() {
             <div className="grid gap-4 md:grid-cols-4">
               <Stat title="Findings" value={String(data.findingCount)} hint={`${data.openCount} open`} />
               <Stat title="Urgent" value={String(data.priorityBuckets.urgent)} hint="Priority ≥ 80" />
-              <Stat title="Scheduled" value={String(data.priorityBuckets.scheduled)} hint="Priority 50–79" />
+              <Stat
+                title="Avg AI confidence"
+                value={`${((data.averageConfidenceScore ?? (data.averageConfidence ?? 0) / 100) * 100).toFixed(1)}%`}
+                hint={`Score ${(data.averageConfidenceScore ?? 0).toFixed(2)}`}
+              />
               <Stat title="Backlog" value={String(data.priorityBuckets.backlog)} hint="Priority < 50" />
             </div>
 

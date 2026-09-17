@@ -7,6 +7,7 @@ export interface FindingListFilters {
   severity?: Prisma.FindingWhereInput["severity"];
   status?: Prisma.FindingWhereInput["status"];
   confidenceMin?: number;
+  falsePositiveMax?: number;
 }
 
 export function buildFindingWhere(
@@ -22,6 +23,9 @@ export function buildFindingWhere(
     ...(filters.status ? { status: filters.status } : {}),
     ...(filters.confidenceMin !== undefined
       ? { confidence: { gte: filters.confidenceMin } }
+      : {}),
+    ...(filters.falsePositiveMax !== undefined
+      ? { falsePositiveProbability: { lte: filters.falsePositiveMax } }
       : {}),
   };
 }

@@ -1,14 +1,18 @@
 import type { ActionableFinding } from "@omnivigil/correlation";
 import type { ReportInput } from "./types.js";
+import { averageConfidenceScore } from "./from-core.js";
 
 export function executiveSummary(input: ReportInput): string {
-  const open = input.findings.filter((f) => f.falsePositiveProbability < 70);
+  const open = input.findings.filter((f) => f.falsePositiveProbability <= 80);
   const critical = open.filter((f) => f.severity === "critical").length;
   const high = open.filter((f) => f.severity === "high").length;
+  const medium = open.filter((f) => f.severity === "medium").length;
+  const avg = averageConfidenceScore(input.findings);
   const top = [...open].sort((a, b) => b.priorityScore - a.priorityScore).slice(0, 5);
   const lines = [
     `${input.findings.length} findings were synthesized for ${input.projectName} (${input.tenantName}).`,
-    `${critical} critical and ${high} high issues remain in scope for the asset owner.`,
+    `${critical} critical, ${high} high, and ${medium} medium issues remain in scope after suppressing likely false positives (FP > 80).`,
+    `Average AI confidence is ${(avg * 100).toFixed(1)}%.`,
     "OmniVigil reports to the owning tenant only and does not generate or execute exploits.",
   ];
   if (top[0]) {

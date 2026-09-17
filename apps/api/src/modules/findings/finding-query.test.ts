@@ -6,13 +6,14 @@ describe("buildFindingWhere", () => {
     expect(buildFindingWhere("tenant-a", {})).toEqual({ tenantId: "tenant-a" });
   });
 
-  it("composes severity, status, and confidence filters", () => {
+  it("composes severity, status, confidence, and false-positive filters", () => {
     expect(
       buildFindingWhere("tenant-a", {
         projectId: "proj-1",
         severity: "critical",
         status: "open",
         confidenceMin: 80,
+        falsePositiveMax: 80,
       }),
     ).toEqual({
       tenantId: "tenant-a",
@@ -20,6 +21,7 @@ describe("buildFindingWhere", () => {
       severity: "critical",
       status: "open",
       confidence: { gte: 80 },
+      falsePositiveProbability: { lte: 80 },
     });
   });
 

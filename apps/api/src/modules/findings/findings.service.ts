@@ -3,6 +3,7 @@ import {
   AppError,
   findingFeedbackSchema,
   listFindingsQuerySchema,
+  type AttackPathEdge,
   type AuthenticatedPrincipal,
   type Finding,
   type FindingFeedback,
@@ -32,13 +33,14 @@ export class FindingsService {
         tx.finding.count({ where }),
         tx.finding.findMany({
           where,
+          include: { asset: { select: { id: true, name: true, type: true } } },
           orderBy: [{ priorityScore: "desc" }, { severity: "asc" }, { createdAt: "desc" }],
           skip: (query.page - 1) * query.pageSize,
           take: query.pageSize,
         }),
       ]);
       return {
-        items: rows.map(toFinding),
+        items: rows.map((row) => toFinding(row)),
         page: query.page,
         pageSize: query.pageSize,
         total,
@@ -47,13 +49,23 @@ export class FindingsService {
   }
 
   async get(principal: AuthenticatedPrincipal, id: string): Promise<Finding> {
-    const row = await this.prisma.withTenant(principal.tenantId, (tx) =>
-      tx.finding.findFirst({ where: { id, tenantId: principal.tenantId } }),
-    );
-    if (!row) {
-      throw new AppError("not_found", "finding not found");
-    }
-    return toFinding(row);
+    return this.prisma.withTenant(principal.tenantId, async (tx) => {
+      const row = await tx.finding.findFirst({
+        where: { id, tenantId: principal.tenantId },
+        include: { asset: { select: { id: true, name: true, type: true } } },
+      });
+      if (!row) {
+        throw new AppError("not_found", "finding not found");
+      }
+      const paths = await tx.attackPath.findMany({
+        where: { tenantId: principal.tenantId, projectId: row.projectId },
+        take: 50,
+      });
+      const fromPaths = paths
+        .filter((path) => path.findingIds.includes(row.id))
+        .flatMap((path) => (Array.isArray(path.edges) ? (path.edges as unknown as AttackPathEdge[]) : []));
+      return toFinding(row, { attackPathEdges: fromPaths });
+    });
   }
 
   async feedback(principal: AuthenticatedPrincipal, id: string, raw: unknown): Promise<Finding> {

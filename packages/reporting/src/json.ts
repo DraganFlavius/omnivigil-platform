@@ -18,6 +18,8 @@ export function renderJson(input: ReportInput): RenderedReport {
       detectorId: f.detectorId,
       severity: f.severity,
       confidence: f.confidence,
+      confidenceScore:
+        typeof f.evidence.confidenceScore === "number" ? f.evidence.confidenceScore : Number((f.confidence / 100).toFixed(3)),
       priorityScore: f.priorityScore,
       exploitability: f.exploitability,
       impactScore: f.impactScore,

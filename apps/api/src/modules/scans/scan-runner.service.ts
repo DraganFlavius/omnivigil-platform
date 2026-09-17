@@ -383,7 +383,16 @@ export class ScanRunnerService {
   > {
     return this.prisma.withTenant(tenantId, async (tx) => {
       const findingIdByDetector = new Map<string, string[]>();
+      const edgesByDetector = new Map<string, Array<{ from: string; to: string; label?: string }>>();
+      for (const path of output.attackPaths) {
+        for (const detectorId of path.detectorIds) {
+          const list = edgesByDetector.get(detectorId) ?? [];
+          list.push(...path.edges);
+          edgesByDetector.set(detectorId, list);
+        }
+      }
       for (const draft of output.findings) {
+        const attackPathEdges = edgesByDetector.get(draft.detectorId) ?? [];
         const row = await tx.finding.create({
           data: {
             tenantId,
@@ -405,6 +414,8 @@ export class ScanRunnerService {
               ...draft.evidence,
               detectorId: draft.detectorId,
               engines: draft.engines,
+              confidenceScore: Number((draft.confidence / 100).toFixed(3)),
+              attackPathEdges,
             } as Prisma.InputJsonValue,
             falsePositiveProbability: draft.falsePositiveProbability,
             exploitability: draft.exploitability,

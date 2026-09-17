@@ -2,6 +2,7 @@ import type {
   Alert,
   Asset,
   AttackPath,
+  AttackPathEdge,
   AuditEvent,
   AuthenticatedPrincipal,
   Finding,
@@ -13,6 +14,7 @@ import type {
   User,
   WorkflowRun,
 } from "@omnivigil/core";
+import { readConfidenceScore } from "@omnivigil/core";
 import type {
   Alert as AlertRow,
   Asset as AssetRow,
@@ -124,7 +126,11 @@ export function toScan(row: ScanRow): Scan {
   };
 }
 
-export function toFinding(row: FindingRow): Finding {
+export function toFinding(
+  row: FindingRow & { asset?: { id: string; name: string; type: Asset["type"] } | null },
+  extras?: { attackPathEdges?: AttackPathEdge[] },
+): Finding {
+  const evidence = row.evidence as unknown as Finding["evidence"];
   return {
     id: row.id,
     tenantId: row.tenantId,
@@ -135,6 +141,7 @@ export function toFinding(row: FindingRow): Finding {
     description: row.description,
     severity: row.severity,
     confidence: row.confidence,
+    confidenceScore: readConfidenceScore(row.confidence, evidence),
     cweIds: row.cweIds,
     swcIds: row.swcIds,
     owaspCategories: row.owaspCategories,
@@ -142,7 +149,7 @@ export function toFinding(row: FindingRow): Finding {
     impact: row.impact,
     recommendation: row.recommendation,
     references: row.references,
-    evidence: row.evidence as unknown as Finding["evidence"],
+    evidence,
     falsePositiveProbability: row.falsePositiveProbability,
     status: row.status,
     exploitability: row.exploitability,
@@ -151,6 +158,10 @@ export function toFinding(row: FindingRow): Finding {
     priorityScore: row.priorityScore,
     ownerAction: row.ownerAction,
     patchSnippet: row.patchSnippet,
+    attackPathEdges: mergeAttackPathEdges(edgesFromEvidence(evidence), extras?.attackPathEdges ?? []),
+    ...(row.asset
+      ? { asset: { id: row.asset.id, name: row.asset.name, type: row.asset.type } }
+      : {}),
     clusterKey: row.clusterKey,
     complianceMappings: Array.isArray(row.complianceMappings)
       ? (row.complianceMappings as unknown as Finding["complianceMappings"])
@@ -160,6 +171,36 @@ export function toFinding(row: FindingRow): Finding {
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
   };
+}
+
+function isAttackPathEdge(value: unknown): value is AttackPathEdge {
+  if (!value || typeof value !== "object") return false;
+  const record = value as Record<string, unknown>;
+  return typeof record.from === "string" && typeof record.to === "string";
+}
+
+function edgesFromEvidence(evidence: Finding["evidence"]): AttackPathEdge[] {
+  const raw = evidence.attackPathEdges;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(isAttackPathEdge).map((edge) => ({
+    from: edge.from,
+    to: edge.to,
+    ...(typeof edge.label === "string" ? { label: edge.label } : {}),
+  }));
+}
+
+function mergeAttackPathEdges(...lists: AttackPathEdge[][]): AttackPathEdge[] {
+  const seen = new Set<string>();
+  const out: AttackPathEdge[] = [];
+  for (const list of lists) {
+    for (const edge of list) {
+      const key = `${edge.from}\0${edge.to}\0${edge.label ?? ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(edge);
+    }
+  }
+  return out;
 }
 
 export function toAttackPath(row: AttackPathRow): AttackPath {

@@ -52,12 +52,24 @@ describe("reporting", () => {
     expect(md.body).toMatch(/Technical Deep-Dive/);
     expect(md.body).toMatch(/Prioritized Remediation Roadmap/);
     expect(md.body).toMatch(/Owner Action/);
+    expect(md.body).toMatch(/Average AI confidence/);
     expect(md.body).not.toMatch(/exploit payload/i);
   });
 
   it("renders SARIF 2.1, JSON, CSV, and a PDF starting with %PDF", () => {
-    const sarif = JSON.parse(compileReport(input, "sarif").body) as { version: string };
+    const sarif = JSON.parse(compileReport(input, "sarif").body) as {
+      version: string;
+      $schema: string;
+      runs: Array<{
+        tool: { driver: { name: string; rules: Array<{ id: string }> } };
+        results: Array<{ ruleId: string }>;
+      }>;
+    };
     expect(sarif.version).toBe("2.1.0");
+    expect(sarif.$schema).toContain("sarif-2.1.0");
+    expect(sarif.runs[0]?.tool.driver.name).toBe("OmniVigil");
+    expect(sarif.runs[0]?.tool.driver.rules.some((rule) => rule.id === "xss-dom")).toBe(true);
+    expect(sarif.runs[0]?.results[0]?.ruleId).toBe("xss-dom");
     expect(compileReport(input, "json").body).toContain("priorityScore");
     expect(compileReport(input, "csv").body.split("\n")[0]).toContain("ownerAction");
     const pdf = renderPdfBytes("T", [{ heading: "H", body: "Hello owner." }]);

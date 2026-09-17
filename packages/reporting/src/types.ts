@@ -1,4 +1,4 @@
-import type { ReportFormat } from "@omnivigil/core";
+import type { ReportFormat, ScanEngine, ScanStatus } from "@omnivigil/core";
 import type { ActionableFinding, CorrelatedAttackPath, FindingCluster } from "@omnivigil/correlation";
 
 export interface ReportInput {
@@ -6,6 +6,10 @@ export interface ReportInput {
   tenantName: string;
   projectName: string;
   generatedAt: Date;
+  /** Optional scan identifier used as SARIF automationDetails.id. */
+  scanId?: string;
+  scanEngine?: ScanEngine;
+  scanStatus?: ScanStatus;
   findings: ActionableFinding[];
   clusters: FindingCluster[];
   attackPaths: CorrelatedAttackPath[];

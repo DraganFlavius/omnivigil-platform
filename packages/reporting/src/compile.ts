@@ -1,5 +1,6 @@
-import type { ReportFormat } from "@omnivigil/core";
+import type { Finding, ReportFormat, Scan } from "@omnivigil/core";
 import { renderCsv } from "./csv.js";
+import { reportInputFromScan, type ScanReportContext } from "./from-core.js";
 import { renderJson } from "./json.js";
 import { renderMarkdown } from "./markdown.js";
 import { renderPdfBytes } from "./pdf.js";
@@ -19,7 +20,10 @@ export function renderPdf(input: ReportInput): RenderedReport {
     .join("\n\n");
   const roadmap = ranked.map((f, i) => `${i + 1}. ${f.title} — ${f.priorityScore}/100. ${f.ownerAction}`).join("\n");
   const bytes = renderPdfBytes(input.title, [
-    { heading: "1. Executive Summary", body: `${summary}\nCritical ${counts.critical}  High ${counts.high}  Medium ${counts.medium}  Low ${counts.low}  Info ${counts.info}` },
+    {
+      heading: "1. Executive Summary",
+      body: `${summary}\nCritical ${counts.critical}  High ${counts.high}  Medium ${counts.medium}  Low ${counts.low}  Info ${counts.info}`,
+    },
     { heading: "2. Technical Deep-Dive", body: deepDive || "No findings in this reporting window." },
     { heading: "3. Prioritized Remediation Roadmap", body: roadmap || "No remediation items." },
   ]);
@@ -32,12 +36,26 @@ export function renderPdf(input: ReportInput): RenderedReport {
   };
 }
 
+/** Binary PDF buffer for API downloads (no Puppeteer / Chromium in CI). */
+export function renderPdfBuffer(input: ReportInput): Buffer {
+  return Buffer.from(renderPdf(input).body, "base64");
+}
+
 export function compileReport(input: ReportInput, format: ReportFormat): RenderedReport {
   if (format === "json") return renderJson(input);
   if (format === "csv") return renderCsv(input);
   if (format === "sarif") return renderSarif(input);
   if (format === "pdf") return renderPdf(input);
   return renderMarkdown(input);
+}
+
+export function compileScanReport(
+  scan: Pick<Scan, "id" | "engine" | "status">,
+  findings: Finding[],
+  context: ScanReportContext,
+  format: ReportFormat,
+): RenderedReport {
+  return compileReport(reportInputFromScan(scan, findings, context), format);
 }
 
 export const PACKAGE_ID = "reporting" as const;
