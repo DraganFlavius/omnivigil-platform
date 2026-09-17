@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Finding } from "@omnivigil/core";
-import { buildReportInput, contentTypeFor, toActionableFinding } from "./report-compile";
+import { buildReportInput, contentTypeFor, storedReportFormat, toActionableFinding } from "./report-compile";
 
 const now = new Date("2026-09-16T00:00:00.000Z");
 
@@ -70,5 +70,7 @@ describe("report compile helpers", () => {
     expect(input.clusters).toHaveLength(1);
     expect(contentTypeFor("pdf")).toBe("application/pdf");
     expect(contentTypeFor("sarif")).toContain("sarif");
+    expect(storedReportFormat("evidence_json")).toBe("json");
+    expect(storedReportFormat("sarif")).toBe("sarif");
   });
 });

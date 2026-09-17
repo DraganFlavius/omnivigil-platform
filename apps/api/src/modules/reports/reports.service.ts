@@ -31,13 +31,14 @@ export class ReportsService {
 
   async list(principal: AuthenticatedPrincipal, rawQuery: unknown): Promise<ReportPage> {
     const query = listReportsQuerySchema.parse(rawQuery);
+    const format = query.format ? storedReportFormat(query.format) : undefined;
     return this.prisma.withTenant(principal.tenantId, async (tx) => {
       const where = {
         tenantId: principal.tenantId,
         deletedAt: null,
         ...(query.projectId ? { projectId: query.projectId } : {}),
         ...(query.scanId ? { scanId: query.scanId } : {}),
-        ...(query.format ? { format: query.format } : {}),
+        ...(format ? { format } : {}),
       };
       const [total, rows] = await Promise.all([
         tx.report.count({ where }),

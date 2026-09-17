@@ -7,10 +7,20 @@ import {
   type Severity,
 } from "@omnivigil/core";
 import type { ActionableFinding, CorrelatedAttackPath, FindingCluster } from "@omnivigil/correlation";
+import type { ReportFormat as PrismaReportFormat } from "@prisma/client";
 import { compileReport, type ReportInput } from "@omnivigil/reporting";
 
-export function storedReportFormat(format: ReportFormat): Exclude<ReportFormat, "evidence_json"> {
-  return format === "evidence_json" ? "json" : format;
+export function storedReportFormat(format: ReportFormat): PrismaReportFormat {
+  switch (format) {
+    case "evidence_json":
+      return "json";
+    case "json":
+    case "markdown":
+    case "pdf":
+    case "sarif":
+    case "csv":
+      return format;
+  }
 }
 
 export function contentTypeFor(format: ReportFormat): string {
