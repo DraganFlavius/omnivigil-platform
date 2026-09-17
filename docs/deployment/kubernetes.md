@@ -4,7 +4,7 @@ Chart: `infra/helm/omnivigil`.
 
 ## Prerequisites
 
-- Kubernetes 1.28+ (EKS 1.31 via `terraform/aws`)
+- Kubernetes 1.28+ (EKS 1.31 via `infra/terraform`)
 - PostgreSQL 16 (RDS or in-cluster) with migrations applied (`prisma migrate deploy`)
 - Secrets in Vault or AWS Secrets Manager, synced by External Secrets / Secrets Store CSI
 - Optional: gVisor `runsc` RuntimeClass for analyzer pods
@@ -33,7 +33,7 @@ The chart:
 - Runs `prisma migrate deploy` as a Helm pre-install/pre-upgrade Job (`migrateJob` uses the bookworm migrate image tag)
 - Scrapes Prometheus at **`GET /metrics`** (API :8080, worker :9464). Grafana models: `monitoring/dashboards/`
 
-Cluster-wide default-deny templates: `k8s/network-policies/` (do not apply to `kube-system`).
+Default-deny NetworkPolicy is in `infra/k8s/networkpolicy.yaml` and `infra/helm/omnivigil` (do not apply to `kube-system`).
 
 ## GitOps (Argo CD)
 

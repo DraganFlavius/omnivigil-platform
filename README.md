@@ -44,8 +44,7 @@ packages/secrets         Vault / AWS SM
 packages/platform        Rate limit, cache, workers, SBOM
 packages/compliance      Framework mapping + evidence ZIP
 packages/feedback        Triage loop / ML dataset
-infra/terraform          AWS skeleton
-infra/helm/omnivigil     Kubernetes chart (non-root, NetworkPolicy, secret refs)
+infra/                   Canonical Terraform, Helm, Kustomize, Argo CD (do not use terraform/aws or root k8s/)
 docs/adr                 Architecture decision records
 docs/threat-model.md     STRIDE threat model
 docs/runbooks            IR, restore, secrets rotation

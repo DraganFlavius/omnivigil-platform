@@ -1,5 +1,4 @@
-# Production AWS foundation for OmniVigil.
-# Modules are shared with terraform/aws/modules (single source of truth).
+# Production AWS foundation for OmniVigil. Canonical tree: infra/terraform.
 
 locals {
   name = "${var.project}-${var.environment}"
@@ -12,20 +11,20 @@ resource "random_password" "database" {
 }
 
 module "kms" {
-  source      = "../../terraform/aws/modules/kms"
+  source      = "./modules/kms"
   name        = local.name
   environment = var.environment
 }
 
 module "vpc" {
-  source            = "../../terraform/aws/modules/vpc"
+  source            = "./modules/vpc"
   name              = local.name
   cidr              = var.vpc_cidr
   enable_nat_per_az = var.enable_nat_per_az
 }
 
 module "eks" {
-  source                    = "../../terraform/aws/modules/eks"
+  source                    = "./modules/eks"
   name                      = local.name
   kubernetes_version        = var.eks_version
   vpc_id                    = module.vpc.vpc_id
@@ -41,7 +40,7 @@ module "eks" {
 }
 
 module "rds" {
-  source             = "../../terraform/aws/modules/rds"
+  source             = "./modules/rds"
   name               = local.name
   vpc_id             = module.vpc.vpc_id
   private_subnet_ids = module.vpc.private_subnet_ids
@@ -58,7 +57,7 @@ module "rds" {
 }
 
 module "elasticache" {
-  source             = "../../terraform/aws/modules/elasticache"
+  source             = "./modules/elasticache"
   name               = local.name
   vpc_id             = module.vpc.vpc_id
   private_subnet_ids = module.vpc.private_subnet_ids
@@ -71,7 +70,7 @@ module "elasticache" {
 }
 
 module "secrets" {
-  source                 = "../../terraform/aws/modules/secrets"
+  source                 = "./modules/secrets"
   name                   = local.name
   kms_key_arn            = module.kms.secrets_key_arn
   oidc_provider_arn      = module.eks.oidc_provider_arn
@@ -86,7 +85,7 @@ module "secrets" {
 }
 
 module "s3" {
-  source         = "../../terraform/aws/modules/s3"
+  source         = "./modules/s3"
   name           = local.name
   kms_key_arn    = module.kms.s3_key_arn
   irsa_role_name = module.secrets.irsa_role_name
