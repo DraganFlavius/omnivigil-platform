@@ -48,6 +48,19 @@ jobs:
         run: pnpm --filter @omnivigil/api prisma:deploy
       - name: Typecheck
         run: pnpm typecheck
+      - name: Install pinned solc
+        run: |
+          # Pin Solidity 0.8.24+commit.e11b9ed9 from binaries.soliditylang.org (linux-amd64).
+          # SHA256 fb03a29a517452b9f12bcf459ef37d0a543765bb3bbc911e70a87d6a37c30d5f (list.json).
+          # Required so the live Standard JSON AST test compiles fixtures on CI and must not skip.
+          # Do not install Slither, Mythril, Aderyn, or Halmos on this job.
+          # OMNIVIGIL_SKIP_EXTERNAL_TOOLS stays true for those analyzers; compileSolcStandardJson still runs.
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o /tmp/solc "https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.24+commit.e11b9ed9"
+          echo "fb03a29a517452b9f12bcf459ef37d0a543765bb3bbc911e70a87d6a37c30d5f  /tmp/solc" | sha256sum -c -
+          install -m 0755 /tmp/solc "$HOME/bin/solc"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/solc" --version
       - name: Unit and integration tests
         run: pnpm test
       - name: SBOM (CycloneDX + SPDX)

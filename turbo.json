@@ -18,7 +18,10 @@
         "DATABASE_URL",
         "OMNIVIGIL_APP_DATABASE_URL",
         "OMNIVIGIL_LEASE_ITEST",
-        "CI"
+        "CI",
+        "PATH",
+        "Path",
+        "OMNIVIGIL_TOOL_PATH"
       ]
     },
     "lint": {

@@ -34,11 +34,24 @@ function analysisCtx(contracts: AnalysisContext["contracts"], files: AnalysisCon
 function parseAstFixture(name: string) {
   const fixture = loadAstFixture(name);
   const files = astFixtureFiles(fixture);
-  const parsed = contractsFromStandardJson(fixture as SolcStandardJsonOutput, files, fixture.solcVersion);
+  const version = fixture.compiler?.version ?? fixture.solcVersion;
+  const parsed = contractsFromStandardJson(fixture as SolcStandardJsonOutput, files, version);
   return { fixture, files, parsed };
 }
 
 describe("solc AST fixtures (no binary)", () => {
+  it("checked-in JSON is solc Standard JSON (compiler.version + SourceUnit)", () => {
+    for (const name of ["reentrancy-vulnerable.json", "inherited-parent-withdraw.json"]) {
+      const fixture = loadAstFixture(name) as SolcStandardJsonOutput;
+      expect(fixture.compiler?.version).toMatch(/^0\.8\.24\+commit\.e11b9ed9/);
+      const entries = Object.entries(fixture.sources ?? {});
+      expect(entries.length).toBeGreaterThan(0);
+      for (const [, entry] of entries) {
+        expect(entry.ast?.nodeType).toBe("SourceUnit");
+      }
+    }
+  });
+
   it("detects reentrancy-cei on ReentrancyVulnerable with evidence.parser solc-ast", () => {
     const { files, parsed } = parseAstFixture("reentrancy-vulnerable.json");
     expect(parsed.parser).toBe("solc-ast");
@@ -293,20 +306,28 @@ describe("regex fallback", () => {
   });
 });
 
-describe("live solc (optional)", () => {
-  it("matches checked-in ContractDefinition and function names when solc exists", async ({ skip }) => {
-    const files = [
-      { path: "ReentrancyVulnerable.sol", content: loadFixture("ReentrancyVulnerable.sol") },
-    ];
-    const compiled = await compileSolcStandardJson({ files });
-    if (!compiled.available || !compiled.output) {
-      skip();
-      return;
+describe("live solc", () => {
+  it("matches checked-in ContractDefinition and function names", async ({ skip }) => {
+    const requireLive = process.env.CI === "true" || process.env.CI === "1";
+    const cases = [
+      { source: "ReentrancyVulnerable.sol", fixture: "reentrancy-vulnerable.json" },
+      { source: "InheritedParentWithdraw.sol", fixture: "inherited-parent-withdraw.json" },
+    ] as const;
+    for (const { source, fixture } of cases) {
+      const files = [{ path: source, content: loadFixture(source).replace(/\r\n/g, "\n") }];
+      const compiled = await compileSolcStandardJson({ files });
+      if (!compiled.available || !compiled.output) {
+        if (requireLive) {
+          throw new Error(`live solc is required in CI (${compiled.detail ?? "unavailable"})`);
+        }
+        skip();
+        return;
+      }
+      const live = contractAndFunctionNamesFromAst(compiled.output);
+      const checked = contractAndFunctionNamesFromAst(loadAstFixture(fixture) as SolcStandardJsonOutput);
+      expect(live.contracts).toEqual(expect.arrayContaining(checked.contracts));
+      expect(live.functions).toEqual(expect.arrayContaining(checked.functions));
     }
-    const live = contractAndFunctionNamesFromAst(compiled.output);
-    const checked = contractAndFunctionNamesFromAst(loadAstFixture("reentrancy-vulnerable.json") as SolcStandardJsonOutput);
-    expect(live.contracts).toEqual(expect.arrayContaining(checked.contracts));
-    expect(live.functions).toEqual(expect.arrayContaining(checked.functions));
   });
 });
 

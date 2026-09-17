@@ -10,8 +10,13 @@ describe("sandbox allowlist", () => {
     expect(isAllowedAnalyzer("slither")).toBe(true);
     expect(isAllowedAnalyzer("/usr/local/bin/semgrep")).toBe(true);
     expect(isAllowedAnalyzer("bash")).toBe(false);
+    expect(isAllowedAnalyzer("sh")).toBe(false);
     expect(isAllowedAnalyzer("cmd.exe")).toBe(false);
+    expect(isAllowedAnalyzer("curl")).toBe(false);
+    expect(isAllowedAnalyzer("wget")).toBe(false);
+    expect(isAllowedAnalyzer("powershell")).toBe(false);
     expect(() => assertAnalyzerCommand("python")).toThrow(AppError);
+    expect(() => assertAnalyzerCommand("curl")).toThrow(AppError);
     expect(() => assertSafeArg("foo; rm -rf /")).toThrow(AppError);
   });
 

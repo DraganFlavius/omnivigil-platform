@@ -10,19 +10,24 @@ export function loadFixture(name: string): string {
 }
 
 export function loadAstFixture(name: string): {
+  compiler?: { version?: string };
   solcVersion?: string;
-  sources: Record<string, { ast?: unknown; content?: string }>;
+  sources: Record<string, { ast?: unknown; content?: string; id?: number }>;
 } {
   return JSON.parse(readFileSync(join(root, "ast", name), "utf8")) as {
+    compiler?: { version?: string };
     solcVersion?: string;
-    sources: Record<string, { ast?: unknown; content?: string }>;
+    sources: Record<string, { ast?: unknown; content?: string; id?: number }>;
   };
+}
+
+function fixtureSourceName(path: string): string {
+  return path.split(/[/\\]/).pop() ?? path;
 }
 
 export function astFixtureFiles(fixture: { sources: Record<string, { content?: string }> }): { path: string; content: string }[] {
   return Object.entries(fixture.sources).map(([path, entry]) => ({
     path,
-    content: entry.content ?? "",
+    content: (entry.content ?? loadFixture(fixtureSourceName(path))).replace(/\r\n/g, "\n"),
   }));
 }
-

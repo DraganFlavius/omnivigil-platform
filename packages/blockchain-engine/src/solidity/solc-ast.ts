@@ -23,13 +23,14 @@ export interface SolcAstNode {
 }
 
 export interface SolcStandardJsonOutput {
+  compiler?: { version?: string };
   errors?: Array<{
     severity?: string;
     message?: string;
     formattedMessage?: string;
     sourceLocation?: { file?: string };
   }>;
-  sources?: Record<string, { ast?: SolcAstNode }>;
+  sources?: Record<string, { ast?: SolcAstNode; id?: number }>;
 }
 
 export interface AstParseResult {

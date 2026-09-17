@@ -1,4 +1,4 @@
-/** Analyzer / decompiler binaries that may run inside the sandbox. Never a shell. */
+/** Analyzer / decompiler binaries that may run inside the sandbox. Never a shell, curl, or network client. */
 export const ALLOWED_ANALYZERS = [
   "slither",
   "aderyn",
