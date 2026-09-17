@@ -3,12 +3,12 @@ import { makeFinding, sourceLoc } from "../../findings.js";
 import type { AnalysisContext, EngineFindingDraft } from "../../types.js";
 import {
   hasAuth,
-  hasFreshnessCheck,
+  hasProvenFreshness,
   hasProvenInitializerLock,
   isExternallyCallable,
   isViewLike,
-  usesBalanceOfThis,
-  usesSpotPrice,
+  usesRawDonationNav,
+  usesSpotPriceSource,
 } from "../helpers.js";
 import { reachableFunctions } from "../../solidity/inheritance.js";
 
@@ -27,11 +27,14 @@ export function detectDeFi(ctx: AnalysisContext): EngineFindingDraft[] {
     if (contract.kind !== "contract") continue;
     const sourceMasked = contract.functions.map((fn) => fn.maskedBody).join("\n");
 
-    for (const fn of contract.functions) {
+    for (const fn of reachableFunctions(contract)) {
       if (!isExternallyCallable(fn)) continue;
       const mutating = !isViewLike(fn);
 
-      if (usesSpotPrice(fn.maskedBody) && !hasFreshnessCheck(fn.maskedBody)) {
+      const spot = usesSpotPriceSource(fn, contract);
+      const fresh = hasProvenFreshness(fn, contract);
+      const skipViewOracle = contract.parser === "solc-ast" && isViewLike(fn);
+      if (spot && !fresh && !skipViewOracle) {
         findings.push(
           makeFinding({
             detectorId: "oracle-manipulation",
@@ -40,6 +43,7 @@ export function detectDeFi(ctx: AnalysisContext): EngineFindingDraft[] {
             snippet: snippet(contract.source, fn.startLine, fn.endLine),
             evidence: {
               contract: contract.name,
+              parser: contract.parser,
               priceSources: ["spot-or-latestAnswer"],
             },
             description: `${contract.name}.${fn.name} reads a spot reserve or Chainlink latestAnswer without a freshness/heartbeat (or sequencer-uptime) check. A same-block manipulator or stale round can skew collateral and liquidations.`,
@@ -51,14 +55,14 @@ export function detectDeFi(ctx: AnalysisContext): EngineFindingDraft[] {
         );
       }
 
-      if (FLASH_CALLBACKS.has(fn.name) || (mutating && usesSpotPrice(fn.maskedBody) && /flash/i.test(fn.maskedBody))) {
+      if (FLASH_CALLBACKS.has(fn.name) || (mutating && usesSpotPriceSource(fn, contract) && /flash/i.test(fn.maskedBody))) {
         findings.push(
           makeFinding({
             detectorId: "flash-loan-vector",
             location: sourceLoc(contract.filePath, fn.startLine, fn.endLine),
             functionName: fn.name,
             snippet: snippet(contract.source, fn.startLine, fn.endLine),
-            evidence: { contract: contract.name, callback: fn.name },
+            evidence: { contract: contract.name, parser: contract.parser, callback: fn.name },
             description: `${contract.name}.${fn.name} is a flash-loan callback or combines flash liquidity with spot pricing. Same-transaction reserve distortion can violate protocol invariants.`,
             impact:
               "Flash liquidity can manipulate oracles, inflate shares, or bypass solvency checks that only hold across separate transactions.",
@@ -68,18 +72,17 @@ export function detectDeFi(ctx: AnalysisContext): EngineFindingDraft[] {
         );
       }
 
-      if (
-        usesBalanceOfThis(fn.maskedBody) &&
-        (/\b(totalSupply|convertToShares|previewDeposit|shares)\b/.test(fn.maskedBody) ||
-          ctx.protocol === "vault")
-      ) {
+      const donationNav = usesRawDonationNav(fn, contract);
+      const shareMath =
+        /\b(totalSupply|convertToShares|previewDeposit|shares)\b/.test(fn.maskedBody) || ctx.protocol === "vault";
+      if (donationNav && shareMath) {
         findings.push(
           makeFinding({
             detectorId: "donation-attack",
             location: sourceLoc(contract.filePath, fn.startLine, fn.endLine),
             functionName: fn.name,
             snippet: snippet(contract.source, fn.startLine, fn.endLine),
-            evidence: { contract: contract.name },
+            evidence: { contract: contract.name, parser: contract.parser },
             description: `${contract.name}.${fn.name} values the vault from token.balanceOf(this) or address(this).balance. An attacker can donate tokens to inflate the exchange rate (classic ERC-4626 inflation / first-depositor attack).`,
             impact:
               "The first depositor or a donor can steal subsequent deposits by skewing shares against raw balances.",

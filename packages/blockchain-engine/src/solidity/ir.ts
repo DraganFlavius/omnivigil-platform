@@ -64,6 +64,10 @@ export interface ParsedFunction {
   inheritedFrom?: string;
   /** solc-ast: tx.origin compared to owner/admin/msg.sender in this body (not a comment). */
   usesTxOriginAuth?: boolean;
+  /** solc-ast FunctionCall names (Identifier or MemberAccess), excluding require/assert builtins. */
+  callNames?: string[];
+  /** solc-ast: updatedAt/heartbeat/stale compared in a binary condition (not a function name). */
+  usesFreshnessCheck?: boolean;
 }
 
 export interface ParsedContract {

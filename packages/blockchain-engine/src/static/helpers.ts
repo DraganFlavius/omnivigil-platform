@@ -297,3 +297,34 @@ export function hasFreshnessCheck(masked: string): boolean {
     /\bsequencer\b/i.test(masked)
   );
 }
+
+const SPOT_PRICE_CALLS = new Set(["getReserves", "latestAnswer", "latestRoundData", "slot0", "consult"]);
+
+export function functionCallNames(fn: ParsedFunction): string[] {
+  const names = [...(fn.callNames ?? [])];
+  for (const call of fn.externalCalls) {
+    if (call.name) names.push(call.name);
+  }
+  return names;
+}
+
+export function usesSpotPriceSource(fn: ParsedFunction, contract: ParsedContract): boolean {
+  if (contract.parser === "solc-ast") {
+    return functionCallNames(fn).some((name) => SPOT_PRICE_CALLS.has(name));
+  }
+  return usesSpotPrice(fn.maskedBody);
+}
+
+export function hasProvenFreshness(fn: ParsedFunction, contract: ParsedContract): boolean {
+  if (contract.parser === "solc-ast") return Boolean(fn.usesFreshnessCheck);
+  return hasFreshnessCheck(fn.maskedBody);
+}
+
+/** Raw token/ETH balance of this contract used as NAV. convertToShares name is not proof. */
+export function usesRawDonationNav(fn: ParsedFunction, contract: ParsedContract): boolean {
+  if (usesBalanceOfThis(fn.maskedBody)) return true;
+  if (contract.parser === "solc-ast") {
+    return functionCallNames(fn).includes("balanceOf") && /address\s*\(\s*this\s*\)/.test(fn.maskedBody);
+  }
+  return false;
+}

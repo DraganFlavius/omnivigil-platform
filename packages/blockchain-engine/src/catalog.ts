@@ -123,7 +123,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     summary:
       "Pricing uses a spot AMM reserve, a Chainlink latestAnswer without freshness/heartbeat, or a single-block TWAP.",
     limitations:
-      "Commercial tools rarely model oracle freshness, L2 sequencer uptime, or getReserves used as a price.",
+      "solc AST: FunctionCall getReserves/latestAnswer/latestRoundData/slot0 used as a mutating price without a proven updatedAt/stale compare. View-only getters are not solvency. A TWAP function name is not proof. Regex fallback is capped at 75.",
   },
   {
     id: "flash-loan-vector",
@@ -153,7 +153,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     summary:
       "Share or collateral math uses token.balanceOf(address(this)) or address(this).balance, which an attacker can inflate with a direct transfer.",
     limitations:
-      "First-depositor inflation and ERC-4626 donation are not in Slither's default detector set.",
+      "solc AST: raw balanceOf(this)/address(this).balance as NAV plus share math. convertToShares name is not proof of inflation. Regex fallback is capped at 75.",
   },
   {
     id: "precision-loss",

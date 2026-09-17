@@ -172,6 +172,23 @@ function identifierFromExpr(node: SolcAstNode | null): string | undefined {
   return identifierName(cur);
 }
 
+function functionCallName(node: SolcAstNode): string | undefined {
+  if (node.nodeType !== "FunctionCall") return undefined;
+  const callee = unwrapCallee(asNode(node.expression));
+  if (!callee) return undefined;
+  if (callee.nodeType === "Identifier") {
+    const name = String(callee.name ?? "");
+    if (!name || SKIP_CALL_IDS.has(name)) return undefined;
+    return name;
+  }
+  if (callee.nodeType === "MemberAccess") {
+    const member = String(callee.memberName ?? "");
+    if (!member || SKIP_MEMBERS.has(member)) return undefined;
+    return member;
+  }
+  return undefined;
+}
+
 function classifyCall(node: SolcAstNode): Omit<ExternalCallFact, "srcStart" | "srcEnd" | "line"> | null {
   if (node.nodeType !== "FunctionCall") return null;
   const kind = String(node.kind ?? "functionCall");
@@ -227,7 +244,7 @@ function walkFacts(
   node: SolcAstNode,
   source: string,
   state: Set<string>,
-  acc: { calls: ExternalCallFact[]; writes: StorageWriteFact[]; assembly: boolean },
+  acc: { calls: ExternalCallFact[]; writes: StorageWriteFact[]; assembly: boolean; callNames: string[] },
 ): void {
   const type = node.nodeType ?? "";
   if (type === "InlineAssembly" || type === "YulBlock" || type === "YulFunctionCall") {
@@ -235,6 +252,8 @@ function walkFacts(
   }
   const span = parseSrc(typeof node.src === "string" ? node.src : undefined);
   if (type === "FunctionCall") {
+    const callName = functionCallName(node);
+    if (callName) acc.callNames.push(callName);
     const classified = classifyCall(node);
     if (classified && span) {
       acc.calls.push({
@@ -371,6 +390,21 @@ function walkComparisons(node: SolcAstNode, acc: ComparisonFlags): void {
   for (const child of childNodes(node)) walkComparisons(child, acc);
 }
 
+const FRESHNESS_IDS = new Set(["updatedAt", "answeredInRound", "heartbeat", "stale"]);
+
+function nodeMentionsFreshness(node: SolcAstNode): boolean {
+  if (node.nodeType === "Identifier" && FRESHNESS_IDS.has(String(node.name ?? ""))) return true;
+  if (node.nodeType === "MemberAccess" && FRESHNESS_IDS.has(String(node.memberName ?? ""))) return true;
+  return childNodes(node).some(nodeMentionsFreshness);
+}
+
+function walkFreshness(node: SolcAstNode, acc: { proven: boolean }): void {
+  if (binarySides(node) && nodeMentionsFreshness(node)) {
+    acc.proven = true;
+  }
+  for (const child of childNodes(node)) walkFreshness(child, acc);
+}
+
 function nodeCallsDisableInitializers(node: SolcAstNode): boolean {
   if (node.nodeType === "FunctionCall") {
     const callee = unwrapCallee(asNode(node.expression));
@@ -385,7 +419,7 @@ function nodeCallsDisableInitializers(node: SolcAstNode): boolean {
 function modifierProvenGuard(mod: SolcAstNode, source: string, state: Set<string>): boolean {
   const body = asNode(mod.body);
   if (!body) return false;
-  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false };
+  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false, callNames: [] as string[] };
   const names = new Set([...state, ...LOCK_STATE_NAMES]);
   walkFacts(body, source, names, facts);
   if (facts.writes.some((w) => LOCK_STATE_NAMES.has(w.name))) return true;
@@ -405,7 +439,7 @@ function modifierProvenInitializer(mod: SolcAstNode, source: string, state: Set<
   const body = asNode(mod.body);
   if (!body) return false;
   if (nodeCallsDisableInitializers(body)) return true;
-  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false };
+  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false, callNames: [] as string[] };
   const names = new Set([...state, ...INIT_LOCK_NAMES]);
   walkFacts(body, source, names, facts);
   if (facts.writes.some((w) => INIT_LOCK_NAMES.has(w.name))) return true;
@@ -466,10 +500,12 @@ function parseFunctionLike(
   const bodyNode = asNode(node.body);
   const body = sliceBody(source, bodyNode);
   const stateNames = new Set(state);
-  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false };
+  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false, callNames: [] as string[] };
   if (bodyNode) walkFacts(bodyNode, source, stateNames, facts);
   const comparisons: ComparisonFlags = { senderOwner: false, txOriginAuth: false };
   if (bodyNode) walkComparisons(bodyNode, comparisons);
+  const freshness = { proven: false };
+  if (bodyNode) walkFreshness(bodyNode, freshness);
   const invocations = Array.isArray(node.modifiers) ? node.modifiers : [];
   const modifiersResolved: ResolvedModifier[] = invocations
     .map((inv) => asNode(inv))
@@ -507,6 +543,8 @@ function parseFunctionLike(
     modifiersResolved,
     hasUninterpretedAssembly: facts.assembly,
     usesTxOriginAuth: comparisons.txOriginAuth,
+    callNames: facts.callNames,
+    usesFreshnessCheck: freshness.proven,
   };
 }
 
