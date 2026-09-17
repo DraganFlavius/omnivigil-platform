@@ -37,6 +37,15 @@ import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { upsertFindingDraft } from "./finding-ingest";
 import {
+  SCAN_HEARTBEAT_MS,
+  SCAN_LEASE_MS,
+  claimNextScan,
+  claimScanById,
+  decideScanFailureStatus,
+  runClaimedDrain,
+  workerId,
+} from "./scan-lease";
+import {
   observeQueueWait,
   observeScan,
   recordAiAgent,
@@ -105,6 +114,7 @@ function toPath(path: ChainPath | TraditionalPath): EnginePathDraft {
 @Injectable()
 export class ScanRunnerService {
   private readonly log = new Logger(ScanRunnerService.name);
+  private readonly owner = workerId();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -113,23 +123,32 @@ export class ScanRunnerService {
   ) {}
 
   /**
-   * Claim the highest-priority queued scan and execute it.
-   * Safe for multiple workers: execute() no-ops if another replica already moved status.
+   * Claim the highest-priority queued (or expired-lease) scan via
+   * `FOR UPDATE SKIP LOCKED`, then execute that id.
    */
   async drainOnce(): Promise<boolean> {
-    const depth = await this.prisma.scan.count({ where: { status: "queued" } });
-    setQueueDepth(depth);
-    const queued = await this.prisma.scan.findFirst({
-      where: { status: "queued" },
-      orderBy: [{ priorityWeight: "desc" }, { createdAt: "asc" }],
-      select: { id: true, tenantId: true, createdBy: true },
+    const depth = await this.prisma.scan.count({
+      where: {
+        OR: [{ status: "queued" }, { status: "running", leaseUntil: { lt: new Date() } }],
+      },
     });
-    if (!queued) return false;
-    await this.execute(queued.tenantId, queued.id, queued.createdBy);
-    return true;
+    setQueueDepth(depth);
+    return runClaimedDrain(
+      () => claimNextScan(this.prisma, this.owner),
+      (claimed) => this.execute(claimed.tenantId, claimed.id, claimed.createdBy, { alreadyLeased: true }),
+    );
   }
 
-  async execute(tenantId: string, scanId: string, actorUserId: string | null): Promise<void> {
+  async execute(
+    tenantId: string,
+    scanId: string,
+    actorUserId: string | null,
+    opts: { alreadyLeased?: boolean } = {},
+  ): Promise<void> {
+    if (!opts.alreadyLeased) {
+      const claimed = await claimScanById(this.prisma, this.owner, scanId);
+      if (!claimed) return;
+    }
     const scan = await this.prisma.withTenant(tenantId, (tx) =>
       tx.scan.findFirst({ where: { id: scanId, tenantId }, include: { project: true, tenant: true } }),
     );
@@ -137,40 +156,54 @@ export class ScanRunnerService {
     if (scan.engine !== "blockchain" && scan.engine !== "traditional" && scan.engine !== "orchestrated") {
       return;
     }
-    if (scan.status !== "queued") return;
+    if (scan.status !== "running") return;
 
-    workersActive.inc();
     const started = Date.now();
     observeQueueWait((started - scan.createdAt.getTime()) / 1000);
 
     await this.prisma.withTenant(tenantId, async (tx) => {
-      await tx.scan.update({
-        where: { id: scanId },
-        data: { status: "running", startedAt: new Date(), updatedBy: actorUserId },
+      const existingRun = await tx.workflowRun.findFirst({
+        where: { tenantId, scanId },
+        orderBy: { createdAt: "desc" },
       });
-      await tx.workflowRun.create({
-        data: {
-          tenantId,
-          projectId: scan.projectId,
-          scanId,
-          trigger: scan.trigger,
-          status: "running",
-          stages: {},
-          startedAt: new Date(),
-          createdBy: actorUserId,
-        },
-      });
-      await tx.auditEvent.create({
-        data: {
-          tenantId,
-          actorUserId,
-          action: "scan.create",
-          entityType: "scan",
-          entityId: scanId,
-          metadata: { engine: scan.engine, trigger: scan.trigger },
-        },
-      });
+      if (existingRun) {
+        await tx.workflowRun.update({
+          where: { id: existingRun.id },
+          data: { status: "running", errorMessage: null, startedAt: existingRun.startedAt ?? new Date() },
+        });
+      } else {
+        await tx.workflowRun.create({
+          data: {
+            tenantId,
+            projectId: scan.projectId,
+            scanId,
+            trigger: scan.trigger,
+            status: "running",
+            stages: {},
+            startedAt: new Date(),
+            createdBy: actorUserId,
+          },
+        });
+      }
+      if (scan.attempts <= 1) {
+        await tx.auditEvent.create({
+          data: {
+            tenantId,
+            actorUserId,
+            action: "scan.create",
+            entityType: "scan",
+            entityId: scanId,
+            metadata: { engine: scan.engine, trigger: scan.trigger },
+          },
+        });
+      }
     });
+
+    const heartbeat = setInterval(() => {
+      void this.heartbeat(tenantId, scanId);
+    }, SCAN_HEARTBEAT_MS);
+    heartbeat.unref();
+    workersActive.inc();
 
     try {
       const rows = await this.prisma.withTenant(tenantId, (tx) =>
@@ -219,19 +252,27 @@ export class ScanRunnerService {
       observeScan(scan.engine, "failed", (Date.now() - started) / 1000);
       const message = error instanceof Error ? error.message : String(error);
       this.log.warn(`scan ${scanId} failed: ${message}`);
+      const nextStatus = decideScanFailureStatus(scan.attempts);
       await this.prisma.withTenant(tenantId, async (tx) => {
         await tx.scan.update({
           where: { id: scanId },
           data: {
-            status: "failed",
+            status: nextStatus,
             errorMessage: message.slice(0, 2000),
-            completedAt: new Date(),
+            errorCode: nextStatus === "failed" ? "scan_failed" : "scan_retry",
+            completedAt: nextStatus === "failed" ? new Date() : null,
+            leaseOwner: null,
+            leaseUntil: null,
             updatedBy: actorUserId,
           },
         });
         await tx.workflowRun.updateMany({
           where: { tenantId, scanId },
-          data: { status: "failed", errorMessage: message.slice(0, 2000), completedAt: new Date() },
+          data: {
+            status: nextStatus === "failed" ? "failed" : "queued",
+            errorMessage: message.slice(0, 2000),
+            completedAt: nextStatus === "failed" ? new Date() : null,
+          },
         });
         await tx.auditEvent.create({
           data: {
@@ -240,13 +281,24 @@ export class ScanRunnerService {
             action: "scan.fail",
             entityType: "scan",
             entityId: scanId,
-            metadata: { message: message.slice(0, 500) },
+            metadata: { message: message.slice(0, 500), attempts: scan.attempts, nextStatus },
           },
         });
       });
     } finally {
+      clearInterval(heartbeat);
       workersActive.dec();
     }
+  }
+
+  private async heartbeat(tenantId: string, scanId: string): Promise<void> {
+    const until = new Date(Date.now() + SCAN_LEASE_MS);
+    await this.prisma.withTenant(tenantId, (tx) =>
+      tx.scan.updateMany({
+        where: { id: scanId, tenantId, leaseOwner: this.owner, status: "running" },
+        data: { heartbeatAt: new Date(), leaseUntil: until },
+      }),
+    );
   }
 
   private async runBlockchain(asset: Asset): Promise<EngineJobResult> {
@@ -448,7 +500,17 @@ export class ScanRunnerService {
       });
       await tx.scan.update({
         where: { id: scanId },
-        data: { status: "completed", completedAt: new Date(), errorMessage: null, updatedBy: actorUserId },
+        data: {
+          status: "completed",
+          completedAt: new Date(),
+          errorMessage: null,
+          errorCode: null,
+          leaseOwner: null,
+          leaseUntil: null,
+          progress: 100,
+          heartbeatAt: new Date(),
+          updatedBy: actorUserId,
+        },
       });
       await tx.workflowRun.updateMany({
         where: { tenantId, scanId },
