@@ -6,6 +6,9 @@ export const API_VERSION = "v1";
 
 export const API_KEY_PREFIX = "ovig_live_";
 
+/** Public ingest-key id prefix. HMAC secret is `ovk_` + random; header sends the prefix only. */
+export const INGEST_KEY_PREFIX = "ovk_";
+
 export const DEFAULT_PAGE_SIZE = 25;
 export const MAX_PAGE_SIZE = 100;
 

@@ -20,6 +20,7 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { RateLimiter } from "@omnivigil/platform";
 import { EvidencePacksModule } from "./modules/evidence/evidence-packs.module";
+import { IngestModule } from "./modules/ingest/ingest.module";
 import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
 
 @Module({
@@ -43,7 +44,12 @@ import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
           return { trace_id: spanContext.traceId, span_id: spanContext.spanId };
         },
         redact: {
-          paths: ["req.headers.authorization", "req.headers[\"x-api-key\"]"],
+          paths: [
+            "req.headers.authorization",
+            "req.headers[\"x-api-key\"]",
+            "req.headers[\"x-omnivigil-ingest-key\"]",
+            "req.headers[\"x-omnivigil-signature\"]",
+          ],
           censor: "[redacted]",
         },
         transport:
@@ -67,6 +73,7 @@ import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
     OpsModule,
     HealthModule,
     EvidencePacksModule,
+    IngestModule,
   ],
   providers: [
     {

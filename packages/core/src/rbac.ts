@@ -22,6 +22,7 @@ export const PERMISSIONS = [
   "finding:update",
   "apikey:create",
   "apikey:revoke",
+  "finding:ingest",
   "report:create",
   "report:read",
   "audit:read",

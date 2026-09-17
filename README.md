@@ -117,6 +117,8 @@ docker compose --profile observability up -d
 | `GET` | `/v1/auth/oidc/start` | OIDC authorization-code + PKCE (404 if issuer unset) |
 | `GET` | `/v1/auth/oidc/callback` | OIDC callback; existing user only (JIT off) |
 | `POST` | `/v1/auth/oidc` | Tenant-scoped OIDC ID token exchange (legacy hook) |
+| `POST`/`GET`/`DELETE` | `/v1/ingest-keys` | Tenant HMAC ingest keys (owner\|admin; secret once) |
+| `POST` | `/v1/ingest/findings` | External engine HMAC ingest (findings only) |
 
 Authenticate with `Authorization: Bearer <jwt>` or `X-API-Key: ovig_live_…`.
 

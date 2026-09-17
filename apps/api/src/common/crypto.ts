@@ -8,7 +8,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { promisify } from "node:util";
-import { API_KEY_PREFIX } from "@omnivigil/core";
+import { API_KEY_PREFIX, INGEST_KEY_PREFIX } from "@omnivigil/core";
 
 const scrypt = promisify(scryptCb);
 const SCRYPT_KEYLEN = 64;
@@ -70,4 +70,9 @@ export function decryptSecret(packed: string, pepper: string): string {
 export function generateWebhookSecret(): { raw: string; prefix: string } {
   const raw = `whsec_${randomBytes(24).toString("base64url")}`;
   return { raw, prefix: raw.slice(0, 12) };
+}
+
+export function generateIngestKey(): { raw: string; prefix: string } {
+  const raw = `${INGEST_KEY_PREFIX}${randomBytes(32).toString("base64url")}`;
+  return { raw, prefix: raw.slice(0, 16) };
 }

@@ -50,6 +50,7 @@ describe("permission matrix used by API guards", () => {
     expect(hasPermission("viewer", "audit:read")).toBe(false);
     expect(hasPermission("analyst", "compliance:export")).toBe(true);
     expect(hasPermission("analyst", "apikey:create")).toBe(false);
+    expect(hasPermission("analyst", "finding:ingest")).toBe(false);
     expect(hasPermission("viewer", "compliance:export")).toBe(false);
   });
 });

@@ -156,6 +156,7 @@ model Tenant {
   evidencePacks  EvidencePack[]
   destinations   TenantDestination[]
   watches        Watch[]
+  ingestKeys     IngestKey[]
 
   @@index([deletedAt])
   @@map("tenants")
@@ -656,4 +657,23 @@ model Watch {
   @@index([tenantId, nextRunAt])
   @@index([tenantId, projectId])
   @@map("watches")
+}
+
+/// HMAC ingest credentials for external analysis engines. Secret is AES-GCM enveloped (same as destinations).
+model IngestKey {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  name       String    @default("default") @db.VarChar(80)
+  keyPrefix  String    @unique @map("key_prefix") @db.VarChar(24)
+  secretHash String    @map("secret_hash")
+  scopes     String[]  @default(["finding:ingest"])
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdBy  String    @map("created_by") @db.Uuid
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("ingest_keys")
 }

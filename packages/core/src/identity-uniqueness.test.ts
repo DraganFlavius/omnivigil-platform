@@ -63,6 +63,7 @@ describe("analyst API keys", () => {
   it("cannot create or revoke API keys", () => {
     expect(hasPermission("analyst", "apikey:create")).toBe(false);
     expect(hasPermission("analyst", "apikey:revoke")).toBe(false);
+    expect(hasPermission("analyst", "finding:ingest")).toBe(false);
     expect(hasPermission("owner", "apikey:create")).toBe(true);
   });
 });

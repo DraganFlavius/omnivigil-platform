@@ -5,6 +5,7 @@ import {
   COMPLIANCE_FRAMEWORKS,
   CONTRACT_VMS,
   FEEDBACK_DECISIONS,
+  FINDING_ENGINES,
   FINDING_STATUSES,
   PROJECT_STATUSES,
   REMEDIATION_STATUSES,
@@ -226,6 +227,30 @@ export const createApiKeySchema = z.object({
     .min(1)
     .max(32)
     .optional(),
+});
+
+export const createIngestKeySchema = z.object({
+  name: z.string().trim().min(1).max(80).optional().default("default"),
+});
+
+export const ingestFindingSchema = z.object({
+  detectorId: z.string().trim().min(1).max(120),
+  detectorVersion: z.string().trim().min(1).max(32),
+  fingerprint: z.string().trim().min(16).max(64),
+  severity: z.enum(SEVERITIES),
+  confidence: confidenceSchema,
+  engine: z.enum(FINDING_ENGINES),
+  location: findingLocationSchema,
+  title: z.string().trim().min(1).max(240),
+  description: z.string().min(1).max(16_000),
+  recommendation: z.string().max(8_000).optional(),
+  evidence: z.record(z.unknown()).optional(),
+});
+
+export const ingestFindingsBodySchema = z.object({
+  scanId: uuidSchema,
+  tenantId: uuidSchema.optional(),
+  findings: z.array(ingestFindingSchema).min(1).max(200),
 });
 
 export const switchTenantSchema = z.object({

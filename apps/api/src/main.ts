@@ -58,7 +58,16 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     origin: origins,
     credentials: true,
-    allowedHeaders: ["Authorization", "Content-Type", "X-API-Key", "X-Omnivigil-CSRF", "X-Request-Id"],
+    allowedHeaders: [
+      "Authorization",
+      "Content-Type",
+      "X-API-Key",
+      "X-Omnivigil-CSRF",
+      "X-Request-Id",
+      "X-Omnivigil-Ingest-Key",
+      "X-Omnivigil-Timestamp",
+      "X-Omnivigil-Signature",
+    ],
   });
 
   app.setGlobalPrefix("v1", {
