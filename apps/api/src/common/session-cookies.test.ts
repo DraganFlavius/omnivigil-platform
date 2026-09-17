@@ -3,6 +3,7 @@ import {
   CSRF_COOKIE,
   CSRF_HEADER,
   SESSION_COOKIE,
+  attachSessionCookies,
   csrfMatches,
   csrfRequired,
   parseCookieHeader,
@@ -26,5 +27,34 @@ describe("session cookies", () => {
     expect(csrfMatches("aaaa", "aaaa")).toBe(true);
     expect(csrfMatches("aaaa", "bbbb")).toBe(false);
     expect(csrfMatches(undefined, "aaaa")).toBe(false);
+  });
+
+  it("sets HttpOnly session cookie, SameSite=Lax, Secure only in production", () => {
+    const previous = process.env.NODE_ENV;
+    const calls: Array<{ name: string; value: string; opts: Record<string, unknown> }> = [];
+    const res = {
+      cookie: (name: string, value: string, opts: Record<string, unknown>) => {
+        calls.push({ name, value, opts });
+      },
+    };
+    try {
+      process.env.NODE_ENV = "test";
+      attachSessionCookies(res as never, "jwt-token", 900, "csrf-token");
+      const session = calls.find((c) => c.name === SESSION_COOKIE);
+      expect(session?.opts.httpOnly).toBe(true);
+      expect(session?.opts.secure).toBe(false);
+      expect(session?.opts.sameSite).toBe("lax");
+      const csrf = calls.find((c) => c.name === CSRF_COOKIE);
+      expect(csrf?.opts.httpOnly).toBe(false);
+      expect(csrf?.opts.sameSite).toBe("lax");
+
+      calls.length = 0;
+      process.env.NODE_ENV = "production";
+      attachSessionCookies(res as never, "jwt-token", 900, "csrf-token");
+      expect(calls.find((c) => c.name === SESSION_COOKIE)?.opts.secure).toBe(true);
+      expect(calls.find((c) => c.name === CSRF_COOKIE)?.opts.secure).toBe(true);
+    } finally {
+      process.env.NODE_ENV = previous;
+    }
   });
 });

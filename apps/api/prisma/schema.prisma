@@ -366,7 +366,7 @@ model Finding {
   @@index([tenantId, status])
   @@index([tenantId, projectId])
   @@index([tenantId, confidence])
-  @@index([tenantId, fingerprint])
+  @@unique([tenantId, fingerprint])
   @@index([scanId])
   @@map("findings")
 }

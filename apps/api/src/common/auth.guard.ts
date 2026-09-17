@@ -1,6 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
@@ -47,8 +48,8 @@ export class AuthGuard implements CanActivate {
       csrfRequired(request.method, usedBearerOrApiKey, Boolean(sessionCookie)) &&
       !csrfMatches(headerValue(request.headers[CSRF_HEADER]), parseCookieHeader(cookieHeader, CSRF_COOKIE))
     ) {
-      throw new UnauthorizedException({
-        code: "unauthorized",
+      throw new ForbiddenException({
+        code: "forbidden",
         message: "csrf token mismatch",
       });
     }

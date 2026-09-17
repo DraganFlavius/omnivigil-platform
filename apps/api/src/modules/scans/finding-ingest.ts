@@ -9,8 +9,9 @@ import type { Prisma } from "@prisma/client";
 
 export function decideFindingPersist(
   existing: { status: FindingStatus } | null,
-): "insert" | "update" | "regress" {
-  if (!existing || existing.status === "false_positive") return "insert";
+): "insert" | "update" | "regress" | "fp_regress" {
+  if (!existing) return "insert";
+  if (existing.status === "false_positive") return "fp_regress";
   if (existing.status === "remediated") return "regress";
   return "update";
 }
@@ -61,6 +62,11 @@ export interface AssetIdentity {
   address: string | null;
 }
 
+/**
+ * Unique (tenantId, fingerprint) for every status. Always UPDATE the existing
+ * row. A false_positive match records evidence.regressedAt and audit
+ * finding.regressed but does not reopen until an analyst confirms.
+ */
 export async function upsertFindingDraft(
   tx: Prisma.TransactionClient,
   args: {
@@ -72,7 +78,7 @@ export async function upsertFindingDraft(
     asset: AssetIdentity;
     attackPathEdges: unknown;
   },
-): Promise<{ id: string; action: "insert" | "update" | "regress" }> {
+): Promise<{ id: string; action: "insert" | "update" | "regress" | "fp_regress" }> {
   const selector =
     args.draft.location.kind === "contract" ? args.draft.location.functionSelector ?? null : null;
   const chainId =
@@ -97,19 +103,31 @@ export async function upsertFindingDraft(
     typeof args.draft.evidence.functionName === "string" ? args.draft.evidence.functionName : null;
 
   const existing = await tx.finding.findFirst({
-    where: {
-      tenantId: args.tenantId,
-      fingerprint,
-      status: { not: "false_positive" },
-    },
+    where: { tenantId: args.tenantId, fingerprint },
   });
-  const action = decideFindingPersist(existing);
-  const status =
-    args.draft.falsePositiveProbability >= 80
+  const action = decideFindingPersist(existing ? { status: existing.status } : null);
+  const keepFalsePositive = action === "fp_regress";
+  const status: FindingStatus = keepFalsePositive
+    ? "false_positive"
+    : args.draft.falsePositiveProbability >= 80
       ? "false_positive"
       : action === "regress"
         ? "open"
         : (existing?.status ?? "open");
+
+  const priorEvidence =
+    existing && existing.evidence && typeof existing.evidence === "object" && !Array.isArray(existing.evidence)
+      ? (existing.evidence as Record<string, unknown>)
+      : {};
+  const evidence = {
+    ...priorEvidence,
+    ...args.draft.evidence,
+    detectorId: args.draft.detectorId,
+    engines: args.draft.engines,
+    confidenceScore: Number((args.draft.confidence / 100).toFixed(3)),
+    attackPathEdges: args.attackPathEdges,
+    ...(keepFalsePositive ? { regressedAt: new Date().toISOString() } : {}),
+  } as Prisma.InputJsonValue;
 
   const payload = {
     title: args.draft.title.slice(0, 240),
@@ -123,13 +141,7 @@ export async function upsertFindingDraft(
     impact: args.draft.impact,
     recommendation: args.draft.recommendation,
     references: args.draft.references,
-    evidence: {
-      ...args.draft.evidence,
-      detectorId: args.draft.detectorId,
-      engines: args.draft.engines,
-      confidenceScore: Number((args.draft.confidence / 100).toFixed(3)),
-      attackPathEdges: args.attackPathEdges,
-    } as Prisma.InputJsonValue,
+    evidence,
     falsePositiveProbability: args.draft.falsePositiveProbability,
     exploitability: args.draft.exploitability,
     impactScore: args.draft.impactScore,
@@ -160,7 +172,7 @@ export async function upsertFindingDraft(
         firstSeenScanId: args.scanId,
         consensusCount: 1,
         enginesAgreeing,
-        status: args.draft.falsePositiveProbability >= 80 ? "false_positive" : "open",
+        status,
         createdBy: args.actorUserId,
         ...payload,
       },
@@ -178,7 +190,7 @@ export async function upsertFindingDraft(
       status,
     },
   });
-  if (action === "regress") {
+  if (action === "regress" || action === "fp_regress") {
     await tx.auditEvent.create({
       data: {
         tenantId: args.tenantId,

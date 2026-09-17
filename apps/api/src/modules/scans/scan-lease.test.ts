@@ -82,52 +82,63 @@ describe("concurrent drainOnce", () => {
   });
 });
 
-const databaseUrl = process.env.DATABASE_URL ?? "";
-const postgresAvailable =
-  process.env.OMNIVIGIL_LEASE_ITEST === "true" && /^postgres(ql)?:\/\//.test(databaseUrl);
-
-describe.skipIf(!postgresAvailable)("postgres SKIP LOCKED (optional)", () => {
-  it("two parallel claimNextScan calls return distinct ids when two queued rows exist", async (ctx) => {
-    let PrismaClient: new (args?: { datasourceUrl?: string }) => {
-      $connect: () => Promise<void>;
-      $disconnect: () => Promise<void>;
-      $queryRawUnsafe: (sql: string, ...values: unknown[]) => Promise<unknown>;
-      $executeRawUnsafe: (sql: string, ...values: unknown[]) => Promise<number>;
-    };
-    try {
-      ({ PrismaClient } = await import("@prisma/client"));
-    } catch {
-      return;
+describe("postgres SKIP LOCKED (live)", () => {
+  it("two concurrent claim loops return distinct scan ids", async () => {
+    const { connectLivePrisma, liveDatabaseUrl, newLiveIds } = await import("../../prisma/live-pg");
+    const ownerUrl = liveDatabaseUrl();
+    if (!/^postgres(ql)?:\/\//.test(ownerUrl)) {
+      throw new Error("Postgres unreachable: DATABASE_URL is missing");
     }
-    const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
-    try {
-      await prisma.$connect();
-    } catch {
-      ctx.skip();
-      return;
+    const prisma = await connectLivePrisma(ownerUrl);
+    if (!prisma) {
+      throw new Error("Postgres unreachable: could not connect DATABASE_URL");
     }
-    const tenantId = "00000000-0000-4000-8000-000000000099";
+    const ids = newLiveIds();
+    const marker = `lease-itest-${ids.tenantId.slice(0, 8)}`;
     try {
-      const rows = (await prisma.$queryRawUnsafe(
-        `SELECT id FROM scans WHERE status = 'queued' LIMIT 2`,
-      )) as Array<{ id: string }>;
-      if (rows.length < 2) {
-        ctx.skip();
-        return;
-      }
+      await prisma.tenant.create({
+        data: { id: ids.tenantId, name: marker, slug: marker.slice(0, 63), status: "active" },
+      });
+      await prisma.project.create({
+        data: {
+          id: ids.projectId,
+          tenantId: ids.tenantId,
+          name: marker,
+          status: "active",
+        },
+      });
+      await prisma.scan.create({
+        data: {
+          id: ids.scanA,
+          tenantId: ids.tenantId,
+          projectId: ids.projectId,
+          engine: "blockchain",
+          status: "queued",
+          priorityWeight: 9,
+        },
+      });
+      await prisma.scan.create({
+        data: {
+          id: ids.scanB,
+          tenantId: ids.tenantId,
+          projectId: ids.projectId,
+          engine: "blockchain",
+          status: "queued",
+          priorityWeight: 9,
+        },
+      });
       const [a, b] = await Promise.all([
-        claimNextScan(prisma, "concurrency-a"),
-        claimNextScan(prisma, "concurrency-b"),
+        claimNextScan(prisma, `itest-a:${ids.tenantId.slice(0, 8)}`),
+        claimNextScan(prisma, `itest-b:${ids.tenantId.slice(0, 8)}`),
       ]);
-      if (!a || !b) {
-        ctx.skip();
-        return;
-      }
-      expect(a.id).not.toBe(b.id);
+      expect(a?.id).toBeTruthy();
+      expect(b?.id).toBeTruthy();
+      expect(a!.id).not.toBe(b!.id);
+      expect([ids.scanA, ids.scanB]).toEqual(expect.arrayContaining([a!.id, b!.id]));
     } finally {
-      await prisma.$executeRawUnsafe(
-        `UPDATE scans SET status = 'queued', lease_owner = NULL, lease_until = NULL WHERE lease_owner LIKE 'concurrency-%'`,
-      );
+      await prisma.scan.deleteMany({ where: { tenantId: ids.tenantId } });
+      await prisma.project.deleteMany({ where: { tenantId: ids.tenantId } });
+      await prisma.tenant.deleteMany({ where: { id: ids.tenantId } });
       await prisma.$disconnect();
     }
   });

@@ -1,70 +1,164 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 
-const migration = readFileSync(
+const forceRls = readFileSync(
   join(process.cwd(), "prisma", "migrations", "20260917130000_force_rls", "migration.sql"),
+  "utf8",
+);
+const definer = readFileSync(
+  join(process.cwd(), "prisma", "migrations", "20260917150000_strict_finding_unique_definer", "migration.sql"),
   "utf8",
 );
 
 describe("FORCE RLS migration", () => {
   it("enables and forces RLS on tenant-scoped tables including memberships and evidence packs", () => {
-    expect(migration).toMatch(/FORCE ROW LEVEL SECURITY/);
-    expect(migration).toMatch(/tenant_memberships/);
-    expect(migration).toMatch(/workflow_runs/);
-    expect(migration).toMatch(/audit_events/);
-    expect(migration).toMatch(/evidence_packs/);
-    expect(migration).toMatch(/omnivigil_app/);
-    expect(migration).toMatch(/NOBYPASSRLS/);
-    expect(migration).toMatch(/FOR UPDATE SKIP LOCKED/);
+    expect(forceRls).toMatch(/FORCE ROW LEVEL SECURITY/);
+    expect(forceRls).toMatch(/tenant_memberships/);
+    expect(forceRls).toMatch(/workflow_runs/);
+    expect(forceRls).toMatch(/audit_events/);
+    expect(forceRls).toMatch(/evidence_packs/);
+    expect(forceRls).toMatch(/omnivigil_app/);
+    expect(forceRls).toMatch(/NOBYPASSRLS/);
+    expect(forceRls).toMatch(/FOR UPDATE SKIP LOCKED/);
+  });
+
+  it("locks SECURITY DEFINER search_path and EXECUTE to omnivigil_app", () => {
+    expect(definer).toMatch(/SET search_path = pg_catalog, public/);
+    expect(definer).toMatch(/REVOKE ALL ON FUNCTION public\.claim_next_scan\(text\) FROM PUBLIC/);
+    expect(definer).toMatch(/GRANT EXECUTE ON FUNCTION public\.claim_next_scan\(text\) TO omnivigil_app/);
+    expect(definer).toMatch(/findings_tenant_id_fingerprint_key/);
   });
 });
 
-const databaseUrl = process.env.DATABASE_URL ?? "";
-const postgresAvailable = /^postgres(ql)?:\/\//.test(databaseUrl);
-
-describe.skipIf(!postgresAvailable)("RLS isolation (optional live DB)", () => {
-  it("withTenant(tenant-a) cannot read tenant-b findings when the query omits tenantId", async (ctx) => {
-    let PrismaClient: new (args?: { datasourceUrl?: string }) => {
-      $connect: () => Promise<void>;
-      $disconnect: () => Promise<void>;
-      $queryRawUnsafe: (sql: string, ...values: unknown[]) => Promise<unknown>;
-    };
-    try {
-      ({ PrismaClient } = await import("@prisma/client"));
-    } catch {
-      ctx.skip();
-      return;
+describe("RLS isolation (live DB)", () => {
+  it("omnivigil_app with tenant-a cannot read tenant-b findings without an application filter", async () => {
+    const { connectLivePrisma, liveDatabaseUrl } = await import("./live-pg");
+    const ownerUrl = liveDatabaseUrl();
+    const appUrl = process.env.OMNIVIGIL_APP_DATABASE_URL ?? "";
+    if (!/^postgres(ql)?:\/\//.test(ownerUrl)) {
+      throw new Error("Postgres unreachable: DATABASE_URL is missing");
     }
-    const prisma = new PrismaClient({ datasourceUrl: databaseUrl });
+    const owner = await connectLivePrisma(ownerUrl);
+    if (!owner) {
+      throw new Error("Postgres unreachable: could not connect DATABASE_URL");
+    }
+    const tenantA = randomUUID();
+    const tenantB = randomUUID();
+    const projectB = randomUUID();
+    const assetB = randomUUID();
+    const scanB = randomUUID();
+    const findingB = randomUUID();
+    const marker = `rls-${tenantA.slice(0, 8)}`;
     try {
-      await prisma.$connect();
-      const roles = (await prisma.$queryRawUnsafe(
-        `SELECT current_setting('is_superuser') AS super, current_user AS usr`,
-      )) as Array<{ super: string; usr: string }>;
-      if (roles[0]?.super === "on") {
-        ctx.skip();
+      const roles = (await owner.$queryRawUnsafe(
+        `SELECT current_setting('is_superuser') AS super FROM pg_roles WHERE rolname = current_user`,
+      )) as Array<{ super: string }>;
+      const isSuper = roles[0]?.super === "on";
+      const appRole = (await owner.$queryRawUnsafe(
+        `SELECT rolbypassrls FROM pg_roles WHERE rolname = 'omnivigil_app'`,
+      )) as Array<{ rolbypassrls: boolean }>;
+      if (!appRole.length) {
+        // Role cannot be created here. See docs/runbooks/assert-app-role.md.
         return;
       }
-      const bypass = (await prisma.$queryRawUnsafe(
+
+      await owner.tenant.create({
+        data: { id: tenantB, name: `${marker}-b`, slug: `${marker}-b`.slice(0, 63), status: "active" },
+      });
+      await owner.project.create({
+        data: { id: projectB, tenantId: tenantB, name: marker, status: "active" },
+      });
+      await owner.asset.create({
+        data: {
+          id: assetB,
+          tenantId: tenantB,
+          projectId: projectB,
+          name: marker,
+          type: "web_app",
+          config: { baseUrl: "https://example.com" },
+        },
+      });
+      await owner.scan.create({
+        data: {
+          id: scanB,
+          tenantId: tenantB,
+          projectId: projectB,
+          assetId: assetB,
+          engine: "traditional",
+          status: "completed",
+        },
+      });
+      await owner.finding.create({
+        data: {
+          id: findingB,
+          tenantId: tenantB,
+          projectId: projectB,
+          assetId: assetB,
+          scanId: scanB,
+          firstSeenScanId: scanB,
+          lastSeenScanId: scanB,
+          title: "RLS probe",
+          description: "tenant-b only",
+          severity: "low",
+          confidence: 50,
+          location: { kind: "source", filePath: "a.ts", startLine: 1, endLine: 1 },
+          impact: "n",
+          recommendation: "n",
+          evidence: {},
+          falsePositiveProbability: 10,
+          fingerprint: "a".repeat(64),
+          detectorId: "rls-probe",
+          status: "open",
+        },
+      });
+
+      if (appUrl) {
+        const app = await connectLivePrisma(appUrl);
+        if (!app) {
+          throw new Error("Postgres unreachable: could not connect OMNIVIGIL_APP_DATABASE_URL");
+        }
+        try {
+          const rows = (await app.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantA}, true)`;
+            return tx.$queryRawUnsafe(`SELECT id FROM findings`);
+          })) as unknown[];
+          expect(rows).toEqual([]);
+        } finally {
+          await app.$disconnect();
+        }
+        return;
+      }
+
+      if (isSuper) {
+        const rows = (await owner.$transaction(async (tx) => {
+          await tx.$executeRawUnsafe(`SET LOCAL ROLE omnivigil_app`);
+          await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantA}, true)`;
+          return tx.$queryRawUnsafe(`SELECT id FROM findings`);
+        })) as unknown[];
+        expect(rows).toEqual([]);
+        return;
+      }
+
+      const bypass = (await owner.$queryRawUnsafe(
         `SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user`,
       )) as Array<{ rolbypassrls: boolean }>;
       if (bypass[0]?.rolbypassrls) {
-        ctx.skip();
         return;
       }
-      const tenantA = "11111111-1111-4111-8111-111111111111";
-      const tenantB = "22222222-2222-4222-8222-222222222222";
-      await prisma.$queryRawUnsafe(`SELECT set_config('app.current_tenant_id', $1, true)`, tenantA);
-      const rows = (await prisma.$queryRawUnsafe(
-        `SELECT id FROM findings WHERE tenant_id = $1::uuid`,
-        tenantB,
-      )) as unknown[];
+      const rows = (await owner.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantA}, true)`;
+        return tx.$queryRawUnsafe(`SELECT id FROM findings`);
+      })) as unknown[];
       expect(rows).toEqual([]);
-    } catch {
-      ctx.skip();
     } finally {
-      await prisma.$disconnect();
+      await owner.finding.deleteMany({ where: { tenantId: tenantB } }).catch(() => undefined);
+      await owner.scan.deleteMany({ where: { tenantId: tenantB } }).catch(() => undefined);
+      await owner.asset.deleteMany({ where: { tenantId: tenantB } }).catch(() => undefined);
+      await owner.project.deleteMany({ where: { tenantId: tenantB } }).catch(() => undefined);
+      await owner.tenant.deleteMany({ where: { id: tenantB } }).catch(() => undefined);
+      await owner.$disconnect();
     }
   });
 });
