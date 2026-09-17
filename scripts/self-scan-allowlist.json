@@ -17,6 +17,11 @@
       "reason": "ConfigService lookup of HMAC key material."
     },
     {
+      "detectorId": "secrets-hardcoded",
+      "pathContains": "apps/api/src/common/secrets-bootstrap.ts",
+      "reason": "Hydrates OMNIVIGIL_* from *_REF providers; assigns secret.value, not a source literal."
+    },
+    {
       "detectorId": "xss-dom",
       "pathContains": "apps/web/src/app/layout.tsx",
       "reason": "JSON.stringify of operator-configured API origin for same-origin bootstrap; not request-tainted."
