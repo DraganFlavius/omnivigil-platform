@@ -86,6 +86,9 @@ export type WorkflowStage = (typeof WORKFLOW_STAGES)[number];
 export const WORKFLOW_TRIGGERS = ["api", "git_push", "git_pr", "schedule", "onchain"] as const;
 export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
 
+export const WATCH_CADENCES = ["hourly", "daily", "weekly"] as const;
+export type WatchCadence = (typeof WATCH_CADENCES)[number];
+
 export const ALERT_CHANNELS = ["webhook", "slack", "pagerduty"] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 

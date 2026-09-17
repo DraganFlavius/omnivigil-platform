@@ -116,6 +116,12 @@ enum DestinationType {
   email_disabled
 }
 
+enum WatchCadence {
+  hourly
+  daily
+  weekly
+}
+
 model Tenant {
   id        String       @id @default(uuid()) @db.Uuid
   name      String       @db.VarChar(120)
@@ -148,6 +154,7 @@ model Tenant {
   findingFeedback FindingFeedback[]
   evidencePacks  EvidencePack[]
   destinations   TenantDestination[]
+  watches        Watch[]
 
   @@index([deletedAt])
   @@map("tenants")
@@ -238,6 +245,7 @@ model Project {
   workflowRuns WorkflowRun[]
   gitWebhooks GitWebhookEndpoint[]
   evidencePacks EvidencePack[]
+  watches     Watch[]
 
   @@index([tenantId, name])
   @@index([tenantId, status])
@@ -266,6 +274,7 @@ model Asset {
   scans    Scan[]
   findings Finding[]
   onChainWatches OnChainWatch[]
+  watches  Watch[]
 
   @@index([tenantId, projectId])
   @@index([tenantId, type])
@@ -619,4 +628,26 @@ model TenantDestination {
 
   @@index([tenantId])
   @@map("tenant_destinations")
+}
+
+model Watch {
+  id         String       @id @default(uuid()) @db.Uuid
+  tenantId   String       @map("tenant_id") @db.Uuid
+  projectId  String       @map("project_id") @db.Uuid
+  assetId    String?      @map("asset_id") @db.Uuid
+  cadence    WatchCadence
+  nextRunAt  DateTime     @map("next_run_at") @db.Timestamptz(6)
+  lastScanId String?      @map("last_scan_id") @db.Uuid
+  lastStatus String?      @map("last_status") @db.VarChar(64)
+  createdBy  String       @map("created_by") @db.Uuid
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  disabledAt DateTime?    @map("disabled_at") @db.Timestamptz(6)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  asset   Asset?  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, nextRunAt])
+  @@index([tenantId, projectId])
+  @@map("watches")
 }

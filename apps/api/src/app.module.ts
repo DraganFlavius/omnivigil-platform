@@ -15,6 +15,7 @@ import { ProjectsModule } from "./modules/projects/projects.module";
 import { ReportsModule } from "./modules/reports/reports.module";
 import { ScansModule } from "./modules/scans/scans.module";
 import { TenantsModule } from "./modules/tenants/tenants.module";
+import { WatchesModule } from "./modules/watches/watches.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import { RateLimiter } from "@omnivigil/platform";
@@ -61,6 +62,7 @@ import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
     ReportsModule,
     DashboardModule,
     DestinationsModule,
+    WatchesModule,
     AuditModule,
     OpsModule,
     HealthModule,

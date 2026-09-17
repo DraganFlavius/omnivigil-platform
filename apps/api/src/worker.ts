@@ -4,6 +4,7 @@ import { NestFactory } from "@nestjs/core";
 import { WorkerModule } from "./worker.module";
 import { hydrateSecretsFromManager } from "./common/secrets-bootstrap";
 import { ScanRunnerService } from "./modules/scans/scan-runner.service";
+import { WatchSchedulerService } from "./modules/watches/watch-scheduler.service";
 import { listenMetrics } from "./observability/metrics-server";
 
 const log = new Logger("Worker");
@@ -16,10 +17,13 @@ async function bootstrap(): Promise<void> {
   await hydrateSecretsFromManager();
   const app = await NestFactory.createApplicationContext(WorkerModule, { bufferLogs: false });
   const runner = app.get(ScanRunnerService);
+  const watches = app.get(WatchSchedulerService);
   const pollMs = Number(process.env.OMNIVIGIL_WORKER_POLL_MS ?? 2000);
+  const watchTickMs = Number(process.env.OMNIVIGIL_WATCH_TICK_MS ?? 30_000);
   const metricsPort = Number(process.env.OMNIVIGIL_METRICS_PORT ?? 9464);
   const metricsServer = listenMetrics(metricsPort);
   let stopping = false;
+  let lastWatchTick = 0;
 
   const shutdown = async (signal: string) => {
     if (stopping) return;
@@ -32,9 +36,13 @@ async function bootstrap(): Promise<void> {
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
   process.on("SIGINT", () => void shutdown("SIGINT"));
 
-  log.log(`scan worker polling every ${pollMs}ms; metrics on :${metricsPort}/metrics`);
+  log.log(`scan worker polling every ${pollMs}ms; watches every ${watchTickMs}ms; metrics on :${metricsPort}/metrics`);
   while (!stopping) {
     try {
+      if (Date.now() - lastWatchTick >= watchTickMs) {
+        await watches.tick();
+        lastWatchTick = Date.now();
+      }
       const worked = await runner.drainOnce();
       if (!worked) await sleep(pollMs);
     } catch (error: unknown) {

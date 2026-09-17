@@ -10,6 +10,7 @@ import {
 } from "@omnivigil/core";
 import { toScan, toWorkflowRun } from "../../common/mappers";
 import { PrismaService } from "../../prisma/prisma.service";
+import { insertQueuedScan } from "./scan-enqueue";
 
 export interface ScanPage {
   items: Scan[];
@@ -75,19 +76,15 @@ export class ScansService {
           );
         }
       }
-      return tx.scan.create({
-        data: {
-          tenantId: opts.tenantId,
-          projectId: opts.projectId,
-          assetId: opts.assetId ?? null,
-          engine: opts.engine,
-          trigger: opts.trigger,
-          status: "queued",
-          priorityWeight: opts.priorityWeight ?? 5,
-          profile: opts.profile ?? "standard",
-          createdBy: opts.userId,
-          updatedBy: opts.userId,
-        },
+      return insertQueuedScan(tx, {
+        tenantId: opts.tenantId,
+        projectId: opts.projectId,
+        assetId: opts.assetId ?? null,
+        engine: opts.engine,
+        trigger: opts.trigger,
+        priorityWeight: opts.priorityWeight ?? 5,
+        profile: opts.profile ?? "standard",
+        userId: opts.userId,
       });
     });
 

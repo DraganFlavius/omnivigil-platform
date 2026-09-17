@@ -17,6 +17,7 @@ import {
   SSO_PROVIDERS,
   TENANT_STATUSES,
   USER_ROLES,
+  WATCH_CADENCES,
   WORKFLOW_TRIGGERS,
 } from "./enums.js";
 import { checksumAddress, isEvmAddress } from "./evm-address.js";
@@ -402,6 +403,14 @@ export const createDestinationSchema = z
       });
     }
   });
+
+export const createWatchSchema = z
+  .object({
+    projectId: uuidSchema,
+    assetId: uuidSchema.optional(),
+    cadence: z.enum(WATCH_CADENCES),
+  })
+  .strict();
 
 export const listAuditQuerySchema = z.object({
   action: z.string().min(1).max(64).optional(),
