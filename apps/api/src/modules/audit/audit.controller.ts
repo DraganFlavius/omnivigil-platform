@@ -1,16 +1,32 @@
-import { Controller, Get, Query } from "@nestjs/common";
+import { Controller, Get, Header, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
-import { listAuditQuerySchema, type AuthenticatedPrincipal } from "@omnivigil/core";
+import { exportAuditQuerySchema, listAuditQuerySchema, type AuthenticatedPrincipal } from "@omnivigil/core";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
 import { ZodPipe } from "../../common/zod-pipe";
 import { toAuditEvent } from "../../common/mappers";
 import { PrismaService } from "../../prisma/prisma.service";
+import { AuditService } from "./audit.service";
 
 @ApiTags("audit")
 @Controller("audit")
 export class AuditController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  @Get("export")
+  @Auth("audit:read")
+  @Header("content-type", "application/json")
+  @Header("content-disposition", 'attachment; filename="omnivigil-audit-export.json"')
+  @ApiOperation({ summary: "Export a time-bounded JSON page of the tenant audit trail for an auditor." })
+  export(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Query(new ZodPipe(exportAuditQuerySchema)) query: unknown,
+  ) {
+    return this.audit.export(user, query);
+  }
 
   @Get()
   @Auth("audit:read")

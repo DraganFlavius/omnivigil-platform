@@ -133,18 +133,6 @@ export class ScanRunnerService {
           },
         });
       }
-      if (scan.attempts <= 1) {
-        await tx.auditEvent.create({
-          data: {
-            tenantId,
-            actorUserId,
-            action: "scan.create",
-            entityType: "scan",
-            entityId: scanId,
-            metadata: { engine: scan.engine, trigger: scan.trigger },
-          },
-        });
-      }
     });
 
     const heartbeat = setInterval(() => {
@@ -238,7 +226,7 @@ export class ScanRunnerService {
           data: {
             tenantId,
             actorUserId,
-            action: "scan.fail",
+            action: "scan.failed",
             entityType: "scan",
             entityId: scanId,
             metadata: { message: message.slice(0, 500), attempts: scan.attempts, nextStatus },

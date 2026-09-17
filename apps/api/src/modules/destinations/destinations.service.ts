@@ -37,7 +37,7 @@ export class DestinationsService {
       if (dup) {
         throw new AppError("conflict", "destination url already registered");
       }
-      return tx.tenantDestination.create({
+      const created = await tx.tenantDestination.create({
         data: {
           tenantId: principal.tenantId,
           type: "webhook",
@@ -48,6 +48,17 @@ export class DestinationsService {
           createdBy: principal.userId,
         },
       });
+      await tx.auditEvent.create({
+        data: {
+          tenantId: principal.tenantId,
+          actorUserId: principal.userId,
+          action: "destination.create",
+          entityType: "destination",
+          entityId: created.id,
+          metadata: { type: "webhook", url, keyPrefix },
+        },
+      });
+      return created;
     });
     return {
       ...toPublicDestination(row),

@@ -485,6 +485,7 @@ model WorkflowRun {
   @@map("workflow_runs")
 }
 
+/// Append-only. Application INSERT only. omnivigil_app has no UPDATE/DELETE (20260918010000).
 model AuditEvent {
   id          String   @id @default(uuid()) @db.Uuid
   tenantId    String   @map("tenant_id") @db.Uuid

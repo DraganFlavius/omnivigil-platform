@@ -105,7 +105,9 @@ export type SsoProvider = (typeof SSO_PROVIDERS)[number];
 export const AUDIT_ACTIONS = [
   "scan.create",
   "scan.complete",
+  "scan.completed",
   "scan.fail",
+  "scan.failed",
   "finding.update",
   "finding.feedback",
   "report.create",
@@ -115,15 +117,51 @@ export const AUDIT_ACTIONS = [
   "alert.emit",
   "settings.update",
   "sso.login",
+  "oidc.login",
+  "auth.login.password",
+  "auth.login.oidc",
+  "auth.logout",
+  "auth.switch_tenant",
   "tenant.switch",
   "finding.regressed",
   "finding.status_changed",
   "finding.acked",
   "retention.purge",
   "secrets.rotate",
+  "destination.create",
   "destination.dispatch",
+  "destination.dispatch.success",
+  "destination.dispatch.fail",
+  "watch.create",
+  "watch.disable",
+  "ingest_key.create",
+  "ingest_key.revoke",
+  "ingest.findings",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/** Actions Prompt 21 requires a writer for. Historical aliases stay in AUDIT_ACTIONS. */
+export const REQUIRED_AUDIT_ACTIONS = [
+  "auth.login.password",
+  "auth.login.oidc",
+  "auth.logout",
+  "auth.switch_tenant",
+  "destination.create",
+  "destination.dispatch.success",
+  "destination.dispatch.fail",
+  "watch.create",
+  "watch.disable",
+  "ingest_key.create",
+  "ingest_key.revoke",
+  "ingest.findings",
+  "finding.status_changed",
+  "finding.acked",
+  "finding.regressed",
+  "scan.create",
+  "scan.completed",
+  "scan.failed",
+] as const;
+export type RequiredAuditAction = (typeof REQUIRED_AUDIT_ACTIONS)[number];
 
 export const COMPLIANCE_FRAMEWORKS = ["soc2", "iso27001", "asvs", "mica"] as const;
 export type ComplianceFramework = (typeof COMPLIANCE_FRAMEWORKS)[number];

@@ -124,14 +124,27 @@ export class AuthService {
     if (!user || !(await verifyPassword(data.password, user.passwordHash))) {
       throw new AppError("unauthorized", "invalid credentials");
     }
-    return this.issueSessionForExistingUser(user);
+    const issued = await this.issueSessionForExistingUser(user);
+    await this.prisma.withTenant(user.tenantId, (tx) =>
+      tx.auditEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          actorUserId: user.id,
+          action: "auth.login.password",
+          entityType: "user",
+          entityId: user.id,
+          metadata: { method: "password" },
+        },
+      }),
+    );
+    return issued;
   }
 
   /**
    * Human SSO: map a verified IdP email onto an existing user. JIT is off.
    * Default tenant is `users.tenantId`; switch-tenant is unchanged.
    */
-  async loginFromVerifiedEmail(email: string, auditAction = "oidc.login"): Promise<AuthTokenResponse> {
+  async loginFromVerifiedEmail(email: string, auditAction = "auth.login.oidc"): Promise<AuthTokenResponse> {
     const user = await this.prisma.withIdentityLookup((tx) =>
       tx.user.findFirst({
         where: { email: email.toLowerCase(), deletedAt: null },
@@ -241,7 +254,7 @@ export class AuthService {
         data: {
           tenantId: tenant.id,
           actorUserId: user!.id,
-          action: "sso.login",
+          action: "auth.login.oidc",
           entityType: "user",
           entityId: user!.id,
           metadata: { provider: "oidc" },
@@ -370,14 +383,29 @@ export class AuthService {
         data: {
           tenantId: data.tenantId,
           actorUserId: principal.userId,
-          action: "tenant.switch",
+          action: "auth.switch_tenant",
           entityType: "tenant",
           entityId: data.tenantId,
-          metadata: { fromTenantId: principal.tenantId, role: membership.role },
+          metadata: { from: principal.tenantId, to: data.tenantId, role: membership.role },
         },
       }),
     );
     return this.issueToken(membership.tenant, membership.user, membership.role);
+  }
+
+  async logout(principal: AuthenticatedPrincipal): Promise<void> {
+    await this.prisma.withTenant(principal.tenantId, (tx) =>
+      tx.auditEvent.create({
+        data: {
+          tenantId: principal.tenantId,
+          actorUserId: principal.userId,
+          action: "auth.logout",
+          entityType: "user",
+          entityId: principal.userId,
+          metadata: { authMethod: principal.authMethod },
+        },
+      }),
+    );
   }
 
   private async authenticateJwt(token: string): Promise<AuthenticatedPrincipal> {

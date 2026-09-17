@@ -4,7 +4,7 @@ import { createApiKeySchema, createTenantSchema, loginSchema, oidcLoginSchema, s
 import type { Request, Response } from "express";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
-import { attachSessionCookies } from "../../common/session-cookies";
+import { attachSessionCookies, clearSessionCookies } from "../../common/session-cookies";
 import { ZodPipe } from "../../common/zod-pipe";
 import { AuthService, type AuthTokenResponse } from "./auth.service";
 import { OidcService } from "./oidc.service";
@@ -80,6 +80,18 @@ export class AuthController {
   @ApiOperation({ summary: "List tenant memberships for the current user." })
   memberships(@CurrentUser() user: AuthenticatedPrincipal) {
     return this.auth.listMemberships(user);
+  }
+
+  @Post("logout")
+  @Auth("tenant:read")
+  @ApiOperation({ summary: "Clear the session cookies and append auth.logout." })
+  async logout(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.auth.logout(user);
+    clearSessionCookies(res);
+    return { ok: true };
   }
 
   @Post("switch-tenant")

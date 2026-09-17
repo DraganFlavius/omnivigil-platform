@@ -60,6 +60,7 @@ describe("WatchesService", () => {
               return row;
             },
           },
+          auditEvent: { create: async () => ({}) },
         } as never),
     };
     const service = new WatchesService(prisma as never);

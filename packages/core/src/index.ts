@@ -7,6 +7,7 @@ export * from "./confidence.js";
 export * from "./schemas.js";
 export * from "./validation.js";
 export * from "./finding-status.js";
+export * from "./audit-export.js";
 export * from "./input-guard.js";
 export * from "./evm-address.js";
 export * from "./fingerprint.js";

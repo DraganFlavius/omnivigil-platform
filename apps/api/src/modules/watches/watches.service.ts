@@ -42,7 +42,7 @@ export class WatchesService {
         },
       });
       if (dup) throw new AppError("conflict", "watch already exists for this project and asset");
-      return tx.watch.create({
+      const created = await tx.watch.create({
         data: {
           tenantId: principal.tenantId,
           projectId: data.projectId,
@@ -52,6 +52,17 @@ export class WatchesService {
           createdBy: principal.userId,
         },
       });
+      await tx.auditEvent.create({
+        data: {
+          tenantId: principal.tenantId,
+          actorUserId: principal.userId,
+          action: "watch.create",
+          entityType: "watch",
+          entityId: created.id,
+          metadata: { projectId: data.projectId, assetId, cadence: data.cadence },
+        },
+      });
+      return created;
     });
     return toWatch(row);
   }
@@ -72,10 +83,21 @@ export class WatchesService {
         where: { id, tenantId: principal.tenantId, disabledAt: null },
       });
       if (!existing) throw new AppError("not_found", "watch not found");
-      return tx.watch.update({
+      const updated = await tx.watch.update({
         where: { id },
         data: { disabledAt: new Date() },
       });
+      await tx.auditEvent.create({
+        data: {
+          tenantId: principal.tenantId,
+          actorUserId: principal.userId,
+          action: "watch.disable",
+          entityType: "watch",
+          entityId: updated.id,
+          metadata: { projectId: existing.projectId, assetId: existing.assetId },
+        },
+      });
+      return updated;
     });
     return { id: row.id, disabledAt: row.disabledAt! };
   }

@@ -86,7 +86,7 @@ export class OidcService {
       jwks,
     });
     const email = verifiedEmailFromIdToken(payload);
-    return this.auth.loginFromVerifiedEmail(email, "oidc.login");
+    return this.auth.loginFromVerifiedEmail(email, "auth.login.oidc");
   }
 
   private settings() {

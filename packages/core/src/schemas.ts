@@ -444,6 +444,12 @@ export const listAuditQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+export const exportAuditQuerySchema = z.object({
+  from: z.string().min(1).max(64).optional(),
+  to: z.string().min(1).max(64).optional(),
+  cursor: z.string().min(1).max(1024).optional(),
+});
+
 export const listFindingsQuerySchema = z.object({
   projectId: uuidSchema.optional(),
   assetId: uuidSchema.optional(),

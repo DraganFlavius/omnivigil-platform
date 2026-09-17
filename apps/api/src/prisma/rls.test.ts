@@ -15,6 +15,10 @@ const watchRls = readFileSync(
   join(process.cwd(), "prisma", "migrations", "20260917190000_watches", "migration.sql"),
   "utf8",
 );
+const auditAppendOnly = readFileSync(
+  join(process.cwd(), "prisma", "migrations", "20260918010000_audit_events_append_only", "migration.sql"),
+  "utf8",
+);
 const definer = readFileSync(
   join(process.cwd(), "prisma", "migrations", "20260917150000_strict_finding_unique_definer", "migration.sql"),
   "utf8",
@@ -45,6 +49,10 @@ describe("FORCE RLS migration", () => {
     expect(watchRls).toMatch(/watches_tenant_project_asset_active_key/);
     expect(watchRls).toMatch(/FOR UPDATE SKIP LOCKED/);
     expect(watchRls).toMatch(/claim_due_watches/);
+  });
+
+  it("revokes UPDATE and DELETE on audit_events from omnivigil_app", () => {
+    expect(auditAppendOnly).toMatch(/REVOKE UPDATE, DELETE ON TABLE "audit_events" FROM omnivigil_app/);
   });
 
   it("locks SECURITY DEFINER search_path and EXECUTE to omnivigil_app", () => {

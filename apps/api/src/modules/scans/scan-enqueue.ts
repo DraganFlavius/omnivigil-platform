@@ -14,7 +14,7 @@ export async function insertQueuedScan(
     userId: string | null;
   },
 ) {
-  return tx.scan.create({
+  const scan = await tx.scan.create({
     data: {
       tenantId: opts.tenantId,
       projectId: opts.projectId,
@@ -28,4 +28,15 @@ export async function insertQueuedScan(
       updatedBy: opts.userId,
     },
   });
+  await tx.auditEvent.create({
+    data: {
+      tenantId: opts.tenantId,
+      actorUserId: opts.userId,
+      action: "scan.create",
+      entityType: "scan",
+      entityId: scan.id,
+      metadata: { engine: opts.engine, trigger: opts.trigger },
+    },
+  });
+  return scan;
 }

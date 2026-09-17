@@ -45,8 +45,8 @@ export class IngestService {
     const { raw, prefix } = generateIngestKey();
     const pepper = this.config.get("OMNIVIGIL_API_KEY_PEPPER", { infer: true });
     const secretHash = encryptSecret(raw, pepper);
-    const row = await this.prisma.withTenant(principal.tenantId, (tx) =>
-      tx.ingestKey.create({
+    const row = await this.prisma.withTenant(principal.tenantId, async (tx) => {
+      const created = await tx.ingestKey.create({
         data: {
           tenantId: principal.tenantId,
           name: data.name,
@@ -55,8 +55,19 @@ export class IngestService {
           scopes: ["finding:ingest"],
           createdBy: principal.userId,
         },
-      }),
-    );
+      });
+      await tx.auditEvent.create({
+        data: {
+          tenantId: principal.tenantId,
+          actorUserId: principal.userId,
+          action: "ingest_key.create",
+          entityType: "ingest_key",
+          entityId: created.id,
+          metadata: { name: data.name, keyPrefix: prefix },
+        },
+      });
+      return created;
+    });
     return { ...toPublic(row), secret: raw };
   }
 
@@ -71,12 +82,27 @@ export class IngestService {
   }
 
   async revokeKey(principal: AuthenticatedPrincipal, id: string): Promise<void> {
-    const updated = await this.prisma.withTenant(principal.tenantId, (tx) =>
-      tx.ingestKey.updateMany({
+    const updated = await this.prisma.withTenant(principal.tenantId, async (tx) => {
+      const existing = await tx.ingestKey.findFirst({
         where: { id, tenantId: principal.tenantId, revokedAt: null },
+      });
+      if (!existing) return { count: 0 };
+      await tx.ingestKey.update({
+        where: { id },
         data: { revokedAt: new Date() },
-      }),
-    );
+      });
+      await tx.auditEvent.create({
+        data: {
+          tenantId: principal.tenantId,
+          actorUserId: principal.userId,
+          action: "ingest_key.revoke",
+          entityType: "ingest_key",
+          entityId: existing.id,
+          metadata: { keyPrefix: existing.keyPrefix },
+        },
+      });
+      return { count: 1 };
+    });
     if (updated.count === 0) throw new AppError("not_found", "ingest key not found");
   }
 
@@ -161,6 +187,16 @@ export class IngestService {
       await tx.ingestKey.update({
         where: { id: key.id },
         data: { lastUsedAt: new Date() },
+      });
+      await tx.auditEvent.create({
+        data: {
+          tenantId,
+          actorUserId: key.createdBy,
+          action: "ingest.findings",
+          entityType: "scan",
+          entityId: scan.id,
+          metadata: { accepted: results.length, keyPrefix: key.keyPrefix, ingestKeyId: key.id },
+        },
       });
       return { accepted: results.length, findings: results };
     });

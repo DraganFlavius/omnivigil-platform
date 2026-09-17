@@ -61,7 +61,7 @@ describe("DestinationDispatchService", () => {
     expect(JSON.parse(raw).event).toBe("scan.completed");
     expect(JSON.parse(raw).findings).toEqual([]);
     expect(raw).not.toContain("finding.regressed");
-    expect(audits.every((row) => row.action === "destination.dispatch")).toBe(true);
+    expect(audits.every((row) => row.action === "destination.dispatch.success")).toBe(true);
     const expected = signDestinationBody(secret, raw);
     expect((fetchImpl.mock.calls[0]?.[1]?.headers as Record<string, string>)["x-omnivigil-signature"]).toBe(expected);
   });

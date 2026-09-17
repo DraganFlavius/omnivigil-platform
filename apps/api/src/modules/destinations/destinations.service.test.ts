@@ -69,6 +69,7 @@ describe("DestinationsService", () => {
               };
             },
           },
+          auditEvent: { create: async () => ({}) },
         } as never),
     };
     const service = new DestinationsService(prisma as never, {

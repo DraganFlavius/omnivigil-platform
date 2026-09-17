@@ -45,6 +45,12 @@ export function attachSessionCookies(
   return csrf;
 }
 
+export function clearSessionCookies(res: Response): void {
+  const secure = process.env.NODE_ENV === "production";
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure, sameSite: "lax", path: "/" });
+  res.clearCookie(CSRF_COOKIE, { httpOnly: false, secure, sameSite: "lax", path: "/" });
+}
+
 export function csrfRequired(method: string, hasBearerOrApiKey: boolean, hasSessionCookie: boolean): boolean {
   if (hasBearerOrApiKey) return false;
   if (!hasSessionCookie) return false;

@@ -103,7 +103,7 @@ export class DestinationDispatchService {
         data: {
           tenantId,
           actorUserId,
-          action: "destination.dispatch",
+          action: result === "success" ? "destination.dispatch.success" : "destination.dispatch.fail",
           entityType: "destination",
           entityId: destinationId,
           metadata: { result, ...(metadata as object) },

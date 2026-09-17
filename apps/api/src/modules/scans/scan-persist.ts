@@ -154,7 +154,7 @@ export async function persistWorkflowOutput(
       data: {
         tenantId,
         actorUserId,
-        action: "scan.complete",
+        action: "scan.completed",
         entityType: "scan",
         entityId: scanId,
         metadata: { findings: output.findings.length, paths: output.attackPaths.length },
