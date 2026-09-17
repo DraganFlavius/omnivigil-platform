@@ -1,57 +1,23 @@
-# OmniVigil platform threat model (STRIDE)
+# OmniVigil threat model
 
-Scope: the OmniVigil **control plane and engines themselves**, not customer applications. Findings remain tenant-scoped. Engines never generate or execute exploits.
+Scope: control plane and engines. Findings stay tenant-scoped. Engines never emit or execute exploits. This is not a SOC 2 attestation.
 
-| Asset | Example |
-| --- | --- |
-| Tenant data | Findings, attack paths, reports, evidence packs, audit events |
-| Secrets | JWT signing key, API-key pepper, Vault token, webhook HMAC, evidence HMAC |
-| Analyzers | Slither, Semgrep, Heimdall running on tenant source |
-| Identity | Local JWT, API keys, OIDC/SAML hooks |
-| Supply chain | pnpm lockfile, container images, Helm chart |
+| Threat | Control | Test id | Residual |
+| --- | --- | --- | --- |
+| Superuser `DATABASE_URL` bypasses RLS | Prompt 18 boot guard refuses table-owner DB in production | 1 | Operators connecting as table-owner outside boot still see all tenants |
+| Cross-tenant finding list | `withTenant` + `buildFindingWhere(tenantId)` | 2 | None at application layer |
+| Cross-tenant audit export | Export `where.tenantId = principal.tenantId` | 3 | Table-owner/superuser can SELECT `audit_events` |
+| Cross-tenant PATCH finding | `findFirst({ id, tenantId })` → `not_found` 404, not 403 | 4 | None at application layer |
+| HMAC key A + `scanId` of B | Scan lookup in the key tenant; 404/403; no persist | 5 | None if `omnivigil_app` |
+| SSRF `https://127.0.0.1/` | `assertOwnerWebhookUrl` + dispatch re-check | 6 | DNS rebinding after lookup |
+| SSRF `https://169.254.169.254/` metadata | HTTPS private-host block at create and dispatch | 7 | DNS rebinding after lookup |
+| Hostname resolving to `10.0.0.1` | Dispatch DNS lookup rejects private A | 8 | TOCTOU between lookup and fetch |
+| Tenant `rpcUrl` on watch/asset | Schema forbids `rpcUrl`; watch `.strict()` | 9 | Worker still uses control-plane RPC allowlist |
+| Ingest body `tenantId=B` with key A | Tenant is the ingest key | 10 | None |
+| Ingest replay within 10 minutes | In-memory Map (key+ts+body hash) → 401 | 11 | Multi-replica: each process has its own map |
+| Engine child env leak | `engineChildEnv` strips DB, JWT, pepper, envelope HMAC | 12 | Child runs as the same OS user as the worker |
+| Child same OS user | None this prompt | 12 | Residual gVisor / Firecracker |
 
-## STRIDE
+Trust boundary: Internet → NestJS RBAC → engine child (no DB/JWT) → Postgres FORCE RLS (`omnivigil_app` NOBYPASSRLS) / Vault.
 
-### Spoofing
-
-- Stolen JWT / API key impersonates an analyst. **Mitigation:** short TTL (900s), HMAC-hashed API keys, SSO claim checks, tenant id taken only from the principal.
-- Forged git webhook. **Mitigation:** HMAC-SHA256 over the raw body; constant-time compare.
-
-### Tampering
-
-- Analyzer process writes outside the scan directory or patches `node_modules`. **Mitigation:** allowlisted binaries, read-only gVisor/Firecracker root, cwd jail, no shell.
-- Audit log mutation. **Mitigation:** PostgreSQL trigger `prevent_audit_mutation`; append-only.
-- Evidence pack alteration after export. **Mitigation:** SHA-256 + HMAC-SHA256 in `SIGNATURE.json`.
-
-### Repudiation
-
-- Analyst denies a false-positive mark. **Mitigation:** `finding.feedback` audit events plus `finding_feedback` rows with actor id and prior scores.
-
-### Information disclosure
-
-- SSRF via `baseUrl` / `rpcUrl` / repository URL hitting metadata services. **Mitigation:** public-HTTPS URL schema, private-host block, git host allowlist.
-- Secrets in logs. **Mitigation:** Pino redaction, isolated analyzer env, Vault/AWS SM refs.
-- Cross-tenant read. **Mitigation:** application `tenantId` filter + PostgreSQL RLS fail-closed.
-- Evidence JSON leaking exploit payloads. **Mitigation:** sanitizer drops raw `evidence` except detector id / engines / ethical flags.
-
-### Denial of service
-
-- Scan flood. **Mitigation:** per-tenant/user/IP token buckets; stricter `scan-create` class; worker pool concurrency cap; analyzer timeouts and stdout caps.
-- Zip bomb / huge upload. **Mitigation:** 2 MB JSON body limit, source file count/size caps, NUL-byte rejection.
-
-### Elevation of privilege
-
-- Viewer exports evidence or triages findings. **Mitigation:** permission `compliance:export` and `finding:update`; viewers have neither.
-- Sandbox escape via un-allowlisted helper. **Mitigation:** basename allowlist; production forbids process fallback.
-
-## Trust boundaries
-
-```
-Internet → API gateway (TLS, rate limit, schema) → NestJS (RBAC, RLS)
-                ↓
-        Sandbox (no net, no secrets) ← tenant source
-                ↓
-        PostgreSQL (RLS)     Vault / AWS SM
-```
-
-Residual risk: in-process `process` sandbox on Windows developer workstations; document that production uses gVisor or Firecracker.
+Case 1 is proven only as `omnivigil_app` (`OMNIVIGIL_APP_DATABASE_URL` or `SET LOCAL ROLE`). Superuser-only reads are not a PASS.
