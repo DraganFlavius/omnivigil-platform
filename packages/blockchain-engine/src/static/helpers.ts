@@ -26,6 +26,7 @@ export const AUTH_MODIFIERS = new Set([
 export const REENTRANCY_MODIFIERS = new Set([
   "nonReentrant",
   "noReentrant",
+  "noReentry",
   "reentrancyGuard",
   "lock",
   "nonreentrant",
@@ -98,7 +99,9 @@ export function hasAuth(fn: ParsedFunction): boolean {
 }
 
 export function hasReentrancyGuard(fn: ParsedFunction, contract: ParsedContract): boolean {
+  if (fn.modifiersResolved.some((m) => m.hasNonReentrantSemantics)) return true;
   if (fn.modifiers.some((m) => REENTRANCY_MODIFIERS.has(m))) return true;
+  if (contract.usesReentrancyGuard && fn.modifiers.some((m) => /reentr/i.test(m))) return true;
   if (/\b_status\b/.test(fn.maskedBody) && /\b_NOT_ENTERED\b/.test(contract.source)) return true;
   return false;
 }
@@ -129,6 +132,33 @@ export function findExternalCalls(maskedBody: string): CallHit[] {
 export interface WriteHit {
   index: number;
   name: string;
+}
+
+export function functionExternalCalls(fn: ParsedFunction, contract: ParsedContract): CallHit[] {
+  if (contract.parser === "solc-ast") {
+    return fn.externalCalls.map((call) => ({
+      index: call.srcStart,
+      text: call.name ?? call.kind,
+      kind:
+        call.kind === "delegatecall"
+          ? "delegatecall"
+          : call.kind === "staticcall"
+            ? "staticcall"
+            : "call",
+    }));
+  }
+  return findExternalCalls(fn.maskedBody);
+}
+
+export function functionStorageWrites(
+  fn: ParsedFunction,
+  contract: ParsedContract,
+  names: Set<string>,
+): WriteHit[] {
+  if (contract.parser === "solc-ast") {
+    return fn.storageWrites.map((write) => ({ index: write.srcStart, name: write.name }));
+  }
+  return findStorageWrites(fn.maskedBody, names);
 }
 
 export function findStorageWrites(maskedBody: string, stateNames: Set<string>): WriteHit[] {

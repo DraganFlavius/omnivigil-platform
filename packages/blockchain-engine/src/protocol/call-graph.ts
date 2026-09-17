@@ -1,5 +1,6 @@
 import type { ParsedContract, ParsedFunction } from "../solidity/ir.js";
-import { findExternalCalls, isExternallyCallable, isViewLike } from "../static/helpers.js";
+import { reachableFunctions } from "../solidity/inheritance.js";
+import { functionExternalCalls, isExternallyCallable, isViewLike } from "../static/helpers.js";
 
 export interface CallGraphNode {
   id: string;
@@ -24,7 +25,7 @@ export function buildCallGraph(contracts: ParsedContract[]): CallGraph {
   const edges: CallGraphEdge[] = [];
   const fnIndex = new Map<string, ParsedFunction>();
   for (const contract of contracts) {
-    for (const fn of contract.functions) {
+    for (const fn of reachableFunctions(contract)) {
       const id = `${contract.name}.${fn.name}`;
       fnIndex.set(id, fn);
       nodes.push({
@@ -36,16 +37,17 @@ export function buildCallGraph(contracts: ParsedContract[]): CallGraph {
     }
   }
   for (const contract of contracts) {
-    for (const fn of contract.functions) {
+    const fns = reachableFunctions(contract);
+    for (const fn of fns) {
       const from = `${contract.name}.${fn.name}`;
-      for (const other of contract.functions) {
+      for (const other of fns) {
         if (other.name === fn.name) continue;
         const callName = new RegExp(`\\b${other.name}\\s*\\(`);
         if (callName.test(fn.maskedBody)) {
           edges.push({ from, to: `${contract.name}.${other.name}`, kind: "internal" });
         }
       }
-      if (findExternalCalls(fn.maskedBody).length > 0) {
+      if (functionExternalCalls(fn, contract).length > 0) {
         const sink = `${contract.name}.${fn.name}#external`;
         if (!nodes.some((n) => n.id === sink)) {
           nodes.push({

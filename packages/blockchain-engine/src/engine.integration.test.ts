@@ -33,6 +33,17 @@ describe("custom detectors on known vulnerable contracts", () => {
     expect(ids(result)).not.toContain("reentrancy-cei");
   });
 
+  it("does not flag CEI reentrancy on OpenZeppelin-style nonReentrant even when CEI is inverted", async () => {
+    const result = await scanSoliditySource(loadFixture("ReentrancyGuardOz.sol"), "ReentrancyGuardOz.sol");
+    expect(ids(result)).not.toContain("reentrancy-cei");
+  });
+
+  it("does not crash on Yul/assembly withdraw", async () => {
+    const result = await scanSoliditySource(loadFixture("YulAssemblyBank.sol"), "YulAssemblyBank.sol");
+    const cei = result.findings.filter((f) => f.detectorId === "reentrancy-cei");
+    expect(cei.every((f) => f.confidence <= 75)).toBe(true);
+  });
+
   it("flags missing access control on mint and setOwner", async () => {
     const result = await scanSoliditySource(loadFixture("MissingAccessControl.sol"), "MissingAccessControl.sol");
     expect(ids(result)).toContain("access-control-missing");

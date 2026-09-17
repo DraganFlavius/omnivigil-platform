@@ -11,10 +11,17 @@ export const REGEX_PARSER_CONFIDENCE_CAP = 75;
 
 const AST_ENGINES = new Set(["slither", "aderyn", "mythril", "halmos"]);
 
+export function findingParser(evidence: Record<string, unknown> | undefined): string | undefined {
+  const parser = evidence?.parser;
+  return typeof parser === "string" ? parser : undefined;
+}
+
 export function capUnverifiedParserConfidence(
   confidence: number,
   engines: readonly string[] = [],
+  parser?: string,
 ): number {
+  if (parser === "solc-ast") return clamp(confidence);
   if (engines.some((engine) => AST_ENGINES.has(engine))) return clamp(confidence);
   return clamp(Math.min(confidence, REGEX_PARSER_CONFIDENCE_CAP));
 }
@@ -71,6 +78,9 @@ export function mergeFindings(groups: EngineFindingDraft[][]): EngineFindingDraf
       const confidence = capUnverifiedParserConfidence(
         scoreAgreement(Math.max(existing.confidence, finding.confidence), engines.length),
         engines,
+        findingParser(finding.evidence) === "solc-ast" || findingParser(existing.evidence) === "solc-ast"
+          ? "solc-ast"
+          : findingParser(finding.evidence),
       );
       map.set(key, {
         ...existing,
@@ -101,6 +111,7 @@ export function mergeFindings(groups: EngineFindingDraft[][]): EngineFindingDraf
     const confidence = capUnverifiedParserConfidence(
       scoreAgreement(finding.confidence, finding.engines.length),
       finding.engines,
+      findingParser(finding.evidence),
     );
     return {
       ...finding,

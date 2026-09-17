@@ -1,9 +1,10 @@
 import { snippet } from "../../solidity/text.js";
 import { makeFinding, sourceLoc } from "../../findings.js";
 import type { AnalysisContext, EngineFindingDraft } from "../../types.js";
+import { reachableFunctions } from "../../solidity/inheritance.js";
 import {
-  findExternalCalls,
-  findStorageWrites,
+  functionExternalCalls,
+  functionStorageWrites,
   hasReentrancyGuard,
   isExternallyCallable,
   isViewLike,
@@ -15,16 +16,20 @@ export function detectReentrancy(ctx: AnalysisContext): EngineFindingDraft[] {
   for (const contract of ctx.contracts) {
     if (contract.kind !== "contract") continue;
     const names = stateNames(contract);
+    const reachable = reachableFunctions(contract);
     const guardedFns = new Set(
-      contract.functions.filter((fn) => hasReentrancyGuard(fn, contract)).map((fn) => fn.name),
+      reachable.filter((fn) => hasReentrancyGuard(fn, contract)).map((fn) => fn.name),
     );
     const ceiViolators: string[] = [];
 
-    for (const fn of contract.functions) {
+    for (const fn of reachable) {
       if (!isExternallyCallable(fn) || isViewLike(fn)) continue;
-      const calls = findExternalCalls(fn.maskedBody).filter((c) => c.kind !== "staticcall");
+      if (contract.parser === "solc-ast" && fn.hasUninterpretedAssembly) {
+        continue;
+      }
+      const calls = functionExternalCalls(fn, contract).filter((c) => c.kind !== "staticcall");
       if (calls.length === 0) continue;
-      const writes = findStorageWrites(fn.maskedBody, names);
+      const writes = functionStorageWrites(fn, contract, names);
       const firstCall = calls[0]!.index;
       const writesAfterCall = writes.filter((w) => w.index > firstCall);
       const guarded = hasReentrancyGuard(fn, contract);
@@ -34,11 +39,25 @@ export function detectReentrancy(ctx: AnalysisContext): EngineFindingDraft[] {
         findings.push(
           makeFinding({
             detectorId: "reentrancy-cei",
-            location: sourceLoc(contract.filePath, fn.startLine, fn.endLine),
+            location: sourceLoc(
+              fn.inheritedFrom
+                ? (ctx.contracts.find((c) => c.name === fn.inheritedFrom)?.filePath ?? contract.filePath)
+                : contract.filePath,
+              fn.startLine,
+              fn.endLine,
+            ),
             functionName: fn.name,
-            snippet: snippet(contract.source, fn.startLine, fn.endLine),
+            snippet: snippet(
+              fn.inheritedFrom
+                ? (ctx.contracts.find((c) => c.name === fn.inheritedFrom)?.source ?? fn.body)
+                : contract.source,
+              fn.startLine,
+              fn.endLine,
+            ),
             evidence: {
+              parser: contract.parser,
               contract: contract.name,
+              inheritedFrom: fn.inheritedFrom,
               writesAfterCall: writesAfterCall.map((w) => w.name),
               callKinds: calls.map((c) => c.kind),
             },
@@ -53,7 +72,7 @@ export function detectReentrancy(ctx: AnalysisContext): EngineFindingDraft[] {
         // Guard present — still note read-only risk if views exist.
       }
 
-      const viewsReadSame = contract.functions.filter(
+      const viewsReadSame = reachable.filter(
         (other) =>
           isViewLike(other) &&
           isExternallyCallable(other) &&
@@ -67,6 +86,7 @@ export function detectReentrancy(ctx: AnalysisContext): EngineFindingDraft[] {
             functionName: fn.name,
             snippet: snippet(contract.source, fn.startLine, fn.endLine),
             evidence: {
+              parser: contract.parser,
               contract: contract.name,
               viewFunctions: viewsReadSame.map((v) => v.name),
             },
@@ -80,12 +100,12 @@ export function detectReentrancy(ctx: AnalysisContext): EngineFindingDraft[] {
       }
     }
 
-    const unguardedMutators = contract.functions.filter(
+    const unguardedMutators = reachable.filter(
       (fn) =>
         isExternallyCallable(fn) &&
         !isViewLike(fn) &&
         !hasReentrancyGuard(fn, contract) &&
-        findStorageWrites(fn.maskedBody, names).length > 0,
+        functionStorageWrites(fn, contract, names).length > 0,
     );
     if (ceiViolators.length > 0 && unguardedMutators.some((fn) => !ceiViolators.includes(fn.name))) {
       findings.push(
@@ -93,6 +113,7 @@ export function detectReentrancy(ctx: AnalysisContext): EngineFindingDraft[] {
           detectorId: "reentrancy-cross-function",
           location: sourceLoc(contract.filePath, contract.startLine, contract.startLine + 1),
           evidence: {
+            parser: contract.parser,
             contract: contract.name,
             ceiViolators,
             unguardedMutators: unguardedMutators.map((fn) => fn.name),

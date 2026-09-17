@@ -8,6 +8,7 @@ export interface SandboxRunOptions {
   cwd?: string;
   memoryMb?: number;
   cpus?: number;
+  stdin?: string;
 }
 
 export interface SandboxResult {
@@ -62,6 +63,7 @@ function spawnOnce(
   args: string[],
   policy: SandboxPolicy,
   cwd: string,
+  stdin?: string,
 ): Promise<Omit<SandboxResult, "runtime">> {
   return new Promise((resolve) => {
     let settled = false;
@@ -74,20 +76,24 @@ function spawnOnce(
       const child = spawn(command, args, {
         cwd,
         windowsHide: true,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: [stdin != null ? "pipe" : "ignore", "pipe", "pipe"],
         env: isolatedEnv(),
         shell: false,
       });
+      if (stdin != null) {
+        child.stdin?.on("error", () => undefined);
+        child.stdin?.end(stdin, "utf8");
+      }
       let stdout = "";
       let stderr = "";
-      child.stdout.on("data", (chunk: Buffer) => {
+      child.stdout?.on("data", (chunk: Buffer) => {
         stdout += chunk.toString("utf8");
         if (stdout.length > policy.limits.maxStdoutBytes) {
           stdout = stdout.slice(0, policy.limits.maxStdoutBytes);
           child.kill("SIGKILL");
         }
       });
-      child.stderr.on("data", (chunk: Buffer) => {
+      child.stderr?.on("data", (chunk: Buffer) => {
         stderr += chunk.toString("utf8");
         if (stderr.length > policy.limits.maxStderrBytes) {
           stderr = stderr.slice(0, policy.limits.maxStderrBytes);
@@ -134,12 +140,12 @@ export async function runSandboxed(
   mkdirSync(policy.workdir, { recursive: true });
 
   if (policy.runtime === "process") {
-    const result = await spawnOnce(analyzer, args, policy, policy.workdir);
+    const result = await spawnOnce(analyzer, args, policy, policy.workdir, opts.stdin);
     return { ...result, runtime: "process" };
   }
 
   const docker = dockerInvocation(policy, analyzer, args);
-  const isolated = await spawnOnce(docker.command, docker.args, policy, policy.workdir);
+  const isolated = await spawnOnce(docker.command, docker.args, policy, policy.workdir, opts.stdin);
   if (isolated.available || isolated.detail !== "not-installed") {
     return { ...isolated, runtime: policy.runtime };
   }
@@ -149,6 +155,6 @@ export async function runSandboxed(
       `${policy.runtime} runtime is required in production (docker --runtime=${policy.runtime === "gvisor" ? "runsc" : "firecracker"})`,
     );
   }
-  const fallback = await spawnOnce(analyzer, args, policy, policy.workdir);
+  const fallback = await spawnOnce(analyzer, args, policy, policy.workdir, opts.stdin);
   return { ...fallback, runtime: "process", detail: fallback.detail ?? `${policy.runtime}-unavailable-process-fallback` };
 }

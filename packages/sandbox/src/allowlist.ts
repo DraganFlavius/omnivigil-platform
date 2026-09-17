@@ -11,6 +11,7 @@ export const ALLOWED_ANALYZERS = [
   "trivy",
   "checkov",
   "nuclei",
+  "solc",
 ] as const;
 
 export type AllowedAnalyzer = (typeof ALLOWED_ANALYZERS)[number];

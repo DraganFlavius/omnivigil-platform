@@ -21,9 +21,11 @@ export interface FindingInit {
 export function makeFinding(init: FindingInit): EngineFindingDraft {
   const meta = catalogEntry(init.detectorId);
   const engines = init.engines ?? ["omnivigil-static"];
+  const parser = typeof init.evidence?.parser === "string" ? init.evidence.parser : undefined;
   const confidence = capUnverifiedParserConfidence(
     clamp(init.confidence ?? meta.defaultConfidence),
     engines,
+    parser,
   );
   return {
     detectorId: init.detectorId,

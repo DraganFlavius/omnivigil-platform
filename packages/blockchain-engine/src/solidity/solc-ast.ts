@@ -1,0 +1,552 @@
+import type {
+  ExternalCallFact,
+  Mutability,
+  ParsedContract,
+  ParsedFunction,
+  ParsedParameter,
+  ParsedStateVar,
+  ResolvedModifier,
+  SolidityParserId,
+  StorageWriteFact,
+  Visibility,
+} from "./ir.js";
+import { attachInheritedFunctions, modifierHasNonReentrantSemantics } from "./inheritance.js";
+import { lineAt, maskCommentsAndStrings } from "./text.js";
+
+export interface SolcAstNode {
+  id?: number;
+  nodeType?: string;
+  src?: string;
+  name?: string;
+  nodes?: SolcAstNode[];
+  [key: string]: unknown;
+}
+
+export interface SolcStandardJsonOutput {
+  errors?: Array<{
+    severity?: string;
+    message?: string;
+    formattedMessage?: string;
+    sourceLocation?: { file?: string };
+  }>;
+  sources?: Record<string, { ast?: SolcAstNode }>;
+}
+
+export interface AstParseResult {
+  contracts: ParsedContract[];
+  parser: SolidityParserId;
+  solcVersion?: string;
+  compileErrors: string[];
+  astCompileOk: boolean;
+}
+
+interface SrcSpan {
+  start: number;
+  length: number;
+  fileIndex: number;
+}
+
+const CALL_MEMBERS = new Set(["call", "delegatecall", "staticcall"]);
+const VALUE_SEND_MEMBERS = new Set(["transfer", "send"]);
+const SKIP_CALL_IDS = new Set([
+  "require",
+  "assert",
+  "revert",
+  "keccak256",
+  "sha256",
+  "ripemd160",
+  "ecrecover",
+  "addmod",
+  "mulmod",
+  "selfdestruct",
+  "suicide",
+  "gasleft",
+  "blockhash",
+  "blobhash",
+]);
+const SKIP_MEMBERS = new Set([
+  "push",
+  "pop",
+  "length",
+  "balance",
+  "code",
+  "codehash",
+  "wrap",
+  "unwrap",
+  "decode",
+  "encode",
+  "encodePacked",
+  "encodeWithSelector",
+  "encodeWithSignature",
+  "encodeCall",
+  "selector",
+]);
+
+function parseSrc(src: string | undefined): SrcSpan | null {
+  if (!src) return null;
+  const parts = src.split(":");
+  const start = Number(parts[0]);
+  const length = Number(parts[1]);
+  const fileIndex = Number(parts[2] ?? 0);
+  if (!Number.isFinite(start) || !Number.isFinite(length)) return null;
+  return { start, length, fileIndex: Number.isFinite(fileIndex) ? fileIndex : 0 };
+}
+
+function asNode(value: unknown): SolcAstNode | null {
+  if (!value || typeof value !== "object") return null;
+  const node = value as SolcAstNode;
+  return typeof node.nodeType === "string" ? node : null;
+}
+
+function childNodes(node: SolcAstNode): SolcAstNode[] {
+  const out: SolcAstNode[] = [];
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        const child = asNode(item);
+        if (child) out.push(child);
+      }
+    } else {
+      const child = asNode(value);
+      if (child) out.push(child);
+    }
+  }
+  return out;
+}
+
+function indexById(root: SolcAstNode, map: Map<number, SolcAstNode>): void {
+  if (typeof root.id === "number") map.set(root.id, root);
+  for (const child of childNodes(root)) indexById(child, map);
+}
+
+function visibilityOf(raw: unknown): Visibility {
+  const v = String(raw ?? "");
+  if (v === "external" || v === "public" || v === "internal" || v === "private") return v;
+  return "default";
+}
+
+function mutabilityOf(raw: unknown): Mutability {
+  const v = String(raw ?? "");
+  if (v === "pure" || v === "view" || v === "payable") return v;
+  return "nonpayable";
+}
+
+function functionKind(node: SolcAstNode): ParsedFunction["kind"] {
+  const kind = String(node.kind ?? "function");
+  if (kind === "constructor" || kind === "fallback" || kind === "receive" || kind === "function") return kind;
+  if (node.nodeType === "ModifierDefinition") return "modifier";
+  return "function";
+}
+
+function unwrapCallee(node: SolcAstNode | null): SolcAstNode | null {
+  let cur = node;
+  while (cur?.nodeType === "FunctionCallOptions") {
+    cur = asNode(cur.expression);
+  }
+  return cur;
+}
+
+function identifierName(node: SolcAstNode | null): string | undefined {
+  if (!node) return undefined;
+  if (node.nodeType === "Identifier" && typeof node.name === "string") return node.name;
+  if (node.nodeType === "MemberAccess" && typeof node.memberName === "string") return node.memberName;
+  const base = asNode(node.baseExpression) ?? asNode(node.expression);
+  return identifierName(base);
+}
+
+function classifyCall(node: SolcAstNode): Omit<ExternalCallFact, "srcStart" | "srcEnd" | "line"> | null {
+  if (node.nodeType !== "FunctionCall") return null;
+  const kind = String(node.kind ?? "functionCall");
+  if (kind === "typeConversion" || kind === "structConstructorCall") return null;
+  const callee = unwrapCallee(asNode(node.expression));
+  if (!callee) return null;
+  if (callee.nodeType === "Identifier") {
+    const name = String(callee.name ?? "");
+    if (SKIP_CALL_IDS.has(name)) return null;
+    return null;
+  }
+  if (callee.nodeType === "MemberAccess") {
+    const member = String(callee.memberName ?? "");
+    if (CALL_MEMBERS.has(member)) {
+      return { kind: member as "call" | "delegatecall" | "staticcall", name: member };
+    }
+    if (VALUE_SEND_MEMBERS.has(member)) {
+      return { kind: "call", name: member };
+    }
+    if (SKIP_MEMBERS.has(member)) return null;
+    return { kind: "highlevel", name: member };
+  }
+  return null;
+}
+
+function storageWriteName(node: SolcAstNode | null, state: Set<string>): string | null {
+  if (!node) return null;
+  if (node.nodeType === "Identifier") {
+    const name = String(node.name ?? "");
+    return state.has(name) ? name : null;
+  }
+  if (node.nodeType === "IndexAccess") {
+    return storageWriteName(asNode(node.baseExpression) ?? asNode(node.base), state);
+  }
+  if (node.nodeType === "MemberAccess") {
+    return storageWriteName(asNode(node.expression), state);
+  }
+  if (node.nodeType === "TupleExpression") {
+    const comps = Array.isArray(node.components) ? node.components : [];
+    for (const c of comps) {
+      const name = storageWriteName(asNode(c), state);
+      if (name) return name;
+    }
+  }
+  return null;
+}
+
+function walkFacts(
+  node: SolcAstNode,
+  source: string,
+  state: Set<string>,
+  acc: { calls: ExternalCallFact[]; writes: StorageWriteFact[]; assembly: boolean },
+): void {
+  const type = node.nodeType ?? "";
+  if (type === "InlineAssembly" || type === "YulBlock" || type === "YulFunctionCall") {
+    acc.assembly = true;
+  }
+  const span = parseSrc(typeof node.src === "string" ? node.src : undefined);
+  if (type === "FunctionCall") {
+    const classified = classifyCall(node);
+    if (classified && span) {
+      acc.calls.push({
+        ...classified,
+        srcStart: span.start,
+        srcEnd: span.start + span.length,
+        line: lineAt(source, span.start),
+      });
+    }
+  }
+  if (type === "Assignment") {
+    const name = storageWriteName(asNode(node.leftHandSide), state);
+    if (name && span) {
+      acc.writes.push({
+        name,
+        srcStart: span.start,
+        srcEnd: span.start + span.length,
+        line: lineAt(source, span.start),
+      });
+    }
+  }
+  if (type === "UnaryOperation" && /\+\+|--/.test(String(node.operator ?? ""))) {
+    const name = storageWriteName(asNode(node.subExpression) ?? asNode(node.expression), state);
+    if (name && span) {
+      acc.writes.push({
+        name,
+        srcStart: span.start,
+        srcEnd: span.start + span.length,
+        line: lineAt(source, span.start),
+      });
+    }
+  }
+  for (const child of childNodes(node)) walkFacts(child, source, state, acc);
+}
+
+function modifierArgs(inv: SolcAstNode): string[] {
+  const raw = inv.arguments;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((item) => {
+    const node = asNode(item);
+    if (!node) return "";
+    if (typeof node.value === "string") return node.value;
+    if (typeof node.name === "string") return node.name;
+    return "";
+  });
+}
+
+function modifierName(inv: SolcAstNode): string {
+  const named = asNode(inv.modifierName);
+  if (named && typeof named.name === "string") return named.name;
+  if (typeof inv.name === "string") return inv.name;
+  return "";
+}
+
+function parametersOf(node: SolcAstNode): ParsedParameter[] {
+  const list = asNode(node.parameters);
+  const params = list && Array.isArray(list.parameters) ? list.parameters : Array.isArray(node.parameters) ? node.parameters : [];
+  return params
+    .map((p) => asNode(p))
+    .filter((p): p is SolcAstNode => Boolean(p))
+    .map((p) => ({
+      name: String(p.name ?? ""),
+      type: String(asNode(p.typeName)?.name ?? asNode(p.typeName)?.nodeType ?? ""),
+    }));
+}
+
+function sliceBody(source: string, body: SolcAstNode | null): string {
+  if (!body) return "";
+  const span = parseSrc(typeof body.src === "string" ? body.src : undefined);
+  if (!span) return "";
+  const innerStart = source[span.start] === "{" ? span.start + 1 : span.start;
+  const innerEnd = source[span.start + span.length - 1] === "}" ? span.start + span.length - 1 : span.start + span.length;
+  return source.slice(innerStart, Math.max(innerStart, innerEnd));
+}
+
+function modifierSemanticsFromBody(body: SolcAstNode | null, source: string): boolean {
+  if (!body) return false;
+  const text = sliceBody(source, body);
+  return (
+    /_NOT_ENTERED|_ENTERED|_status|_reentrancyGuard|_locked|nonReentrant/i.test(text) ||
+    (/\bstatus\b/i.test(text) && /\b(1|2)\b/.test(text))
+  );
+}
+
+function parseFunctionLike(
+  node: SolcAstNode,
+  source: string,
+  filePath: string,
+  state: Set<string>,
+  modifierSemantics: Map<string, boolean>,
+): ParsedFunction {
+  const span = parseSrc(typeof node.src === "string" ? node.src : undefined);
+  const start = span?.start ?? 0;
+  const end = span ? span.start + span.length : start;
+  const bodyNode = asNode(node.body);
+  const body = sliceBody(source, bodyNode);
+  const stateNames = new Set(state);
+  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false };
+  if (bodyNode) walkFacts(bodyNode, source, stateNames, facts);
+  const invocations = Array.isArray(node.modifiers) ? node.modifiers : [];
+  const modifiersResolved: ResolvedModifier[] = invocations
+    .map((inv) => asNode(inv))
+    .filter((inv): inv is SolcAstNode => Boolean(inv))
+    .map((inv) => {
+      const name = modifierName(inv);
+      const args = modifierArgs(inv);
+      const fromDef = modifierSemantics.get(name) ?? false;
+      return {
+        name,
+        args,
+        hasNonReentrantSemantics: fromDef || modifierHasNonReentrantSemantics(name, args),
+      };
+    });
+  const kind = node.nodeType === "ModifierDefinition" ? "modifier" : functionKind(node);
+  const name =
+    kind === "constructor" ? "constructor" : kind === "receive" ? "receive" : kind === "fallback" ? "fallback" : String(node.name ?? "");
+  return {
+    name,
+    kind,
+    visibility: kind === "constructor" ? "public" : visibilityOf(node.visibility),
+    mutability: mutabilityOf(node.stateMutability),
+    modifiers: modifiersResolved.map((m) => m.name).filter(Boolean),
+    parameters: parametersOf(node),
+    body,
+    maskedBody: maskCommentsAndStrings(body),
+    startLine: lineAt(source, start),
+    endLine: lineAt(source, Math.max(start, end - 1)),
+    isVirtual: Boolean(node.virtual),
+    isOverride: Boolean(node.overrides) || node.nodeType === "OverrideSpecifier",
+    externalCalls: facts.calls,
+    storageWrites: facts.writes,
+    modifiersResolved,
+    hasUninterpretedAssembly: facts.assembly,
+  };
+}
+
+function parseStateVar(node: SolcAstNode, source: string): ParsedStateVar | null {
+  if (node.nodeType !== "VariableDeclaration" || !node.stateVariable) return null;
+  const span = parseSrc(typeof node.src === "string" ? node.src : undefined);
+  return {
+    name: String(node.name ?? ""),
+    type: String(asNode(node.typeName)?.nodeType ?? "unknown"),
+    visibility: visibilityOf(node.visibility),
+    constant: Boolean(node.constant),
+    immutable: String(node.mutability ?? "") === "immutable",
+    line: lineAt(source, span?.start ?? 0),
+  };
+}
+
+function baseNames(contract: SolcAstNode): string[] {
+  const bases = Array.isArray(contract.baseContracts) ? contract.baseContracts : [];
+  return bases
+    .map((b) => asNode(b))
+    .filter((b): b is SolcAstNode => Boolean(b))
+    .map((b) => {
+      const named = asNode(b.baseName);
+      return String(named?.name ?? b.name ?? "");
+    })
+    .filter(Boolean);
+}
+
+function parseContract(
+  node: SolcAstNode,
+  source: string,
+  filePath: string,
+  idIndex: Map<number, SolcAstNode>,
+  solcVersion: string | undefined,
+): ParsedContract | null {
+  if (node.nodeType !== "ContractDefinition") return null;
+  const span = parseSrc(typeof node.src === "string" ? node.src : undefined);
+  const start = span?.start ?? 0;
+  const end = span ? span.start + span.length : source.length;
+  const contractSource = source.slice(start, end);
+  const members = Array.isArray(node.nodes) ? node.nodes : [];
+  const stateVariables: ParsedStateVar[] = [];
+  for (const raw of members) {
+    const member = asNode(raw);
+    if (!member) continue;
+    const sv = parseStateVar(member, source);
+    if (sv) stateVariables.push(sv);
+  }
+  const stateNames = new Set(stateVariables.map((s) => s.name));
+  const modifierSemantics = new Map<string, boolean>();
+  for (const raw of members) {
+    const member = asNode(raw);
+    if (!member || member.nodeType !== "ModifierDefinition") continue;
+    const name = String(member.name ?? "");
+    modifierSemantics.set(
+      name,
+      modifierHasNonReentrantSemantics(name) || modifierSemanticsFromBody(asNode(member.body), source),
+    );
+  }
+  const functions: ParsedFunction[] = [];
+  const events: string[] = [];
+  for (const raw of members) {
+    const member = asNode(raw);
+    if (!member) continue;
+    if (member.nodeType === "EventDefinition" && typeof member.name === "string") {
+      events.push(member.name);
+      continue;
+    }
+    if (member.nodeType === "FunctionDefinition" || member.nodeType === "ModifierDefinition") {
+      functions.push(parseFunctionLike(member, source, filePath, stateNames, modifierSemantics));
+    }
+  }
+  const inheritance = baseNames(node);
+  const linearizedIds = Array.isArray(node.linearizedBaseContracts)
+    ? (node.linearizedBaseContracts as unknown[]).filter((id): id is number => typeof id === "number")
+    : [];
+  const linearizedBases = linearizedIds
+    .map((id) => idIndex.get(id))
+    .filter((n): n is SolcAstNode => Boolean(n))
+    .map((n) => String(n.name ?? ""))
+    .filter(Boolean);
+  const name = String(node.name ?? "");
+  const kindRaw = String(node.contractKind ?? "contract");
+  const kind: ParsedContract["kind"] =
+    kindRaw === "interface" || kindRaw === "library" ? kindRaw : "contract";
+  return {
+    name,
+    kind,
+    abstract: Boolean(node.abstract),
+    inheritance,
+    filePath,
+    startLine: lineAt(source, start),
+    endLine: lineAt(source, Math.max(start, end - 1)),
+    source: contractSource,
+    stateVariables,
+    functions,
+    events,
+    usesReentrancyGuard:
+      linearizedBases.some((n) => /reentrancyguard/i.test(n)) ||
+      functions.some((fn) => fn.modifiersResolved.some((m) => m.hasNonReentrantSemantics)),
+    usesOwnable: linearizedBases.some((n) => /ownable/i.test(n)),
+    usesUups: linearizedBases.some((n) => /uups/i.test(n)),
+    usesInitializable: linearizedBases.some((n) => /initializable/i.test(n)),
+    parser: "solc-ast",
+    solcVersion,
+    linearizedBases: linearizedBases.length > 0 ? linearizedBases : [name, ...inheritance],
+    inheritedFunctions: [],
+    astCompileOk: true,
+  };
+}
+
+function sourcesForIndex(output: SolcStandardJsonOutput, files: { path: string; content: string }[]): string[] {
+  const keys = Object.keys(output.sources ?? {});
+  if (keys.length > 0) return keys;
+  return files.map((f) => f.path);
+}
+
+function contentFor(path: string, files: { path: string; content: string }[]): string {
+  const exact = files.find((f) => f.path === path || f.path.replace(/\\/g, "/") === path.replace(/\\/g, "/"));
+  if (exact) return exact.content.replace(/\r\n/g, "\n");
+  const base = path.split(/[/\\]/).pop();
+  const byBase = files.find((f) => f.path.split(/[/\\]/).pop() === base);
+  return (byBase?.content ?? "").replace(/\r\n/g, "\n");
+}
+
+export function compileErrorsTruncated(output: SolcStandardJsonOutput, max = 5): string[] {
+  const errors = (output.errors ?? []).filter((e) => (e.severity ?? "").toLowerCase() === "error");
+  return errors.slice(0, max).map((e) => {
+    const file = e.sourceLocation?.file ?? "";
+    const msg = (e.message ?? e.formattedMessage ?? "compile error").replace(/\s+/g, " ").slice(0, 200);
+    return file ? `${file}: ${msg}` : msg;
+  });
+}
+
+export function contractAndFunctionNamesFromAst(output: SolcStandardJsonOutput): {
+  contracts: string[];
+  functions: string[];
+} {
+  const contracts: string[] = [];
+  const functions: string[] = [];
+  for (const entry of Object.values(output.sources ?? {})) {
+    const ast = entry.ast;
+    if (!ast) continue;
+    const visit = (node: SolcAstNode) => {
+      if (node.nodeType === "ContractDefinition" && node.name) contracts.push(String(node.name));
+      if (node.nodeType === "FunctionDefinition") {
+        const kind = String(node.kind ?? "function");
+        const name =
+          kind === "constructor"
+            ? "constructor"
+            : kind === "receive"
+              ? "receive"
+              : kind === "fallback"
+                ? "fallback"
+                : String(node.name ?? "");
+        if (name) functions.push(name);
+      }
+      for (const child of childNodes(node)) visit(child);
+    };
+    visit(ast);
+  }
+  return { contracts, functions };
+}
+
+export function contractsFromStandardJson(
+  output: SolcStandardJsonOutput,
+  files: { path: string; content: string }[],
+  solcVersion?: string,
+): AstParseResult {
+  const compileErrors = compileErrorsTruncated(output);
+  const fatal = compileErrors.length > 0 && !Object.values(output.sources ?? {}).some((s) => s.ast);
+  if (fatal) {
+    return { contracts: [], parser: "regex-fallback", solcVersion, compileErrors, astCompileOk: false };
+  }
+  const idIndex = new Map<number, SolcAstNode>();
+  for (const entry of Object.values(output.sources ?? {})) {
+    if (entry.ast) indexById(entry.ast, idIndex);
+  }
+  const contracts: ParsedContract[] = [];
+  const paths = sourcesForIndex(output, files);
+  for (const path of paths) {
+    const ast = output.sources?.[path]?.ast;
+    if (!ast) continue;
+    const source = contentFor(path, files);
+    const visit = (node: SolcAstNode) => {
+      if (node.nodeType === "ContractDefinition") {
+        const parsed = parseContract(node, source, path, idIndex, solcVersion);
+        if (parsed) contracts.push(parsed);
+      }
+      for (const child of childNodes(node)) visit(child);
+    };
+    visit(ast);
+  }
+  if (contracts.length === 0) {
+    return { contracts: [], parser: "regex-fallback", solcVersion, compileErrors, astCompileOk: false };
+  }
+  return {
+    contracts: attachInheritedFunctions(contracts),
+    parser: "solc-ast",
+    solcVersion,
+    compileErrors,
+    astCompileOk: true,
+  };
+}

@@ -1,4 +1,5 @@
 import type { Mutability, ParsedContract, ParsedFunction, ParsedParameter, ParsedSource, ParsedStateVar, Visibility } from "./ir.js";
+import { attachInheritedFunctions, resolveModifiers } from "./inheritance.js";
 import { lineAt, maskCommentsAndStrings, matchBraces } from "./text.js";
 
 const CONTRACT_RE =
@@ -155,12 +156,13 @@ function parseFunctions(
       body = contractSource.slice(openAt + 1, closeAt);
       FUNCTION_RE.lastIndex = closeAt - bodyStart;
     }
+    const modifiers = parseModifiers(match[5] ?? "");
     functions.push({
       name,
       kind,
       visibility: kind === "constructor" ? "public" : parseVisibility(header),
       mutability: parseMutability(header),
-      modifiers: parseModifiers(match[5] ?? ""),
+      modifiers,
       parameters: parseParameters(match[4] ?? "()"),
       body,
       maskedBody: maskCommentsAndStrings(body),
@@ -168,6 +170,9 @@ function parseFunctions(
       endLine: lineAt(contractSource, endIndex),
       isVirtual: /\bvirtual\b/.test(header),
       isOverride: /\boverride\b/.test(header),
+      externalCalls: [],
+      storageWrites: [],
+      modifiersResolved: resolveModifiers(modifiers),
     });
   }
 
@@ -216,6 +221,10 @@ export function parseSolidity(path: string, source: string): ParsedSource {
       usesOwnable: /\bOwnable\b/.test(inheritance.join(" ")),
       usesUups: /\bUUPSUpgradeable\b/.test(inheritance.join(" ")),
       usesInitializable: /\bInitializable\b/.test(inheritance.join(" ")),
+      parser: "regex-fallback",
+      linearizedBases: [name, ...inheritance],
+      inheritedFunctions: [],
+      astCompileOk: false,
     });
     CONTRACT_RE.lastIndex = closeAt + 1;
   }
@@ -223,5 +232,5 @@ export function parseSolidity(path: string, source: string): ParsedSource {
 }
 
 export function parseSources(files: { path: string; content: string }[]): ParsedContract[] {
-  return files.flatMap((file) => parseSolidity(file.path, file.content).contracts);
+  return attachInheritedFunctions(files.flatMap((file) => parseSolidity(file.path, file.content).contracts));
 }

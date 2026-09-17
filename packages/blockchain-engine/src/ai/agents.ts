@@ -24,6 +24,7 @@ function bump(finding: EngineFindingDraft, delta: number, note: string): EngineF
   const confidence = capUnverifiedParserConfidence(
     scoreAgreement(finding.confidence, finding.engines.length, delta),
     engines,
+    typeof finding.evidence.parser === "string" ? finding.evidence.parser : undefined,
   );
   return {
     ...finding,

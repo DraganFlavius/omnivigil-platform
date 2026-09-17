@@ -6,6 +6,7 @@ import { runSandboxed } from "./executor.js";
 
 describe("sandbox allowlist", () => {
   it("permits analyzer basenames and rejects shells", () => {
+    expect(isAllowedAnalyzer("solc")).toBe(true);
     expect(isAllowedAnalyzer("slither")).toBe(true);
     expect(isAllowedAnalyzer("/usr/local/bin/semgrep")).toBe(true);
     expect(isAllowedAnalyzer("bash")).toBe(false);

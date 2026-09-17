@@ -3,6 +3,7 @@ import { runSandboxed } from "@omnivigil/sandbox";
 export interface RunToolOptions {
   timeoutMs?: number;
   cwd?: string;
+  stdin?: string;
 }
 
 export interface CliResult {
@@ -21,6 +22,7 @@ export async function runTool(
   const result = await runSandboxed(command, args, {
     timeoutMs: opts.timeoutMs,
     cwd: opts.cwd,
+    stdin: opts.stdin,
   });
   return {
     available: result.available,

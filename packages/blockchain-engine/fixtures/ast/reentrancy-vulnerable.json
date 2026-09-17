@@ -1,0 +1,139 @@
+{
+  "solcVersion": "0.8.24-fixture",
+  "sources": {
+    "ReentrancyVulnerable.sol": {
+      "content": "// SPDX-License-Identifier: UNLICENSED\npragma solidity ^0.8.24;\n\ncontract VulnerableBank {\n    mapping(address => uint256) public balances;\n\n    function deposit() external payable {\n        balances[msg.sender] += msg.value;\n    }\n\n    function withdraw() external {\n        uint256 amount = balances[msg.sender];\n        (bool ok, ) = msg.sender.call{value: amount}(\"\");\n        require(ok);\n        balances[msg.sender] = 0;\n    }\n}\n",
+      "ast": {
+        "nodeType": "SourceUnit",
+        "id": 1,
+        "src": "0:436:0",
+        "nodes": [
+          {
+            "nodeType": "PragmaDirective",
+            "id": 2,
+            "src": "38:24:0"
+          },
+          {
+            "nodeType": "ContractDefinition",
+            "id": 10,
+            "src": "65:370:0",
+            "name": "VulnerableBank",
+            "contractKind": "contract",
+            "abstract": false,
+            "linearizedBaseContracts": [10],
+            "baseContracts": [],
+            "nodes": [
+              {
+                "nodeType": "VariableDeclaration",
+                "id": 11,
+                "src": "95:48:0",
+                "name": "balances",
+                "stateVariable": true,
+                "visibility": "public",
+                "constant": false,
+                "mutability": "mutable",
+                "typeName": { "nodeType": "Mapping" }
+              },
+              {
+                "nodeType": "FunctionDefinition",
+                "id": 20,
+                "src": "145:88:0",
+                "name": "deposit",
+                "kind": "function",
+                "visibility": "external",
+                "stateMutability": "payable",
+                "virtual": false,
+                "modifiers": [],
+                "parameters": { "nodeType": "ParameterList", "parameters": [] },
+                "body": {
+                  "nodeType": "Block",
+                  "src": "181:52:0",
+                  "statements": [
+                    {
+                      "nodeType": "ExpressionStatement",
+                      "expression": {
+                        "nodeType": "Assignment",
+                        "operator": "+=",
+                        "src": "191:34:0",
+                        "leftHandSide": {
+                          "nodeType": "IndexAccess",
+                          "baseExpression": { "nodeType": "Identifier", "name": "balances" }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "nodeType": "FunctionDefinition",
+                "id": 30,
+                "src": "237:193:0",
+                "name": "withdraw",
+                "kind": "function",
+                "visibility": "external",
+                "stateMutability": "nonpayable",
+                "virtual": false,
+                "modifiers": [],
+                "parameters": { "nodeType": "ParameterList", "parameters": [] },
+                "body": {
+                  "nodeType": "Block",
+                  "src": "265:165:0",
+                  "statements": [
+                    { "nodeType": "VariableDeclarationStatement" },
+                    {
+                      "nodeType": "ExpressionStatement",
+                      "expression": {
+                        "nodeType": "Assignment",
+                        "operator": "=",
+                        "leftHandSide": {
+                          "nodeType": "TupleExpression",
+                          "components": [{ "nodeType": "Identifier", "name": "ok" }, null]
+                        },
+                        "rightHandSide": {
+                          "nodeType": "FunctionCall",
+                          "src": "337:40:0",
+                          "expression": {
+                            "nodeType": "FunctionCallOptions",
+                            "expression": {
+                              "nodeType": "MemberAccess",
+                              "memberName": "call",
+                              "expression": {
+                                "nodeType": "MemberAccess",
+                                "memberName": "sender",
+                                "expression": { "nodeType": "Identifier", "name": "msg" }
+                              }
+                            }
+                          },
+                          "arguments": [{ "nodeType": "Literal", "value": "" }]
+                        }
+                      }
+                    },
+                    {
+                      "nodeType": "ExpressionStatement",
+                      "expression": {
+                        "nodeType": "FunctionCall",
+                        "expression": { "nodeType": "Identifier", "name": "require" }
+                      }
+                    },
+                    {
+                      "nodeType": "ExpressionStatement",
+                      "expression": {
+                        "nodeType": "Assignment",
+                        "operator": "=",
+                        "src": "402:24:0",
+                        "leftHandSide": {
+                          "nodeType": "IndexAccess",
+                          "baseExpression": { "nodeType": "Identifier", "name": "balances" }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

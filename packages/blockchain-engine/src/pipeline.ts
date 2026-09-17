@@ -14,7 +14,7 @@ import type {
 import { mergeFindings } from "./confidence.js";
 import { sanitizeResultFindings } from "./ethics.js";
 import { ethicalConstraints } from "./ethics.js";
-import { parseSources } from "./solidity/parser.js";
+import { parseSolidityProject, parseStageDetail } from "./solidity/parse-project.js";
 import type { AnalysisCache } from "@omnivigil/platform";
 import { runCustomDetectors } from "./static/index.js";
 import { analyzeBytecode, disassemble } from "./bytecode/analyzer.js";
@@ -116,15 +116,16 @@ export async function runPipeline(
   const bytecode = bytecodeHex && bytecodeHex !== "0x" ? disassemble(bytecodeHex) : undefined;
 
   const tParse = timed();
-  const parse = () => (language === "solidity" || language === "unknown" ? parseSources(files) : []);
-  const contracts = ports.cache
-    ? ports.cache.wrap(
-        "ast",
-        files.map((f) => `${f.path}\n${f.content}`),
-        parse,
-      )
-    : parse();
-  stages.parse = tParse.done("completed", `${contracts.length} contracts`);
+  const skipSolc = Boolean(ports.skipExternalTools) || process.env.OMNIVIGIL_SKIP_EXTERNAL_TOOLS === "true";
+  const parse = async () =>
+    language === "solidity" || language === "unknown"
+      ? parseSolidityProject(files, { skipSolc })
+      : { contracts: [], parser: "regex-fallback" as const, solcVersion: "missing", compileErrors: [], astCompileOk: false };
+  const parsed = ports.cache
+    ? await ports.cache.wrapAsync("ast", files.map((f) => `${f.path}\n${f.content}`), parse)
+    : await parse();
+  const contracts = parsed.contracts;
+  stages.parse = tParse.done("completed", parseStageDetail(parsed));
 
   if (!bytecode && files.length === 0 && !onChain) {
     throw new Error("scan requires sources, bytecode, or on-chain data");
