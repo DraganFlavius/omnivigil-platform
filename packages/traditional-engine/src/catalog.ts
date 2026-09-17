@@ -47,7 +47,8 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 78,
     references: [cwe("79"), "https://owasp.org/www-community/attacks/xss/"],
     summary: "Untrusted data reaches innerHTML, document.write, or equivalent HTML sinks.",
-    limitations: "TypeScript compiler API AST (not whole-file regex) distinguishes identifiers vs. static/sanitized HTML.",
+    limitations:
+      "ts-ast: innerHTML / dangerouslySetInnerHTML with an identifier is a sink; sanitize(...) and static string literals are not. Regex fallback is capped at 75.",
   },
   {
     id: "csrf-missing",
@@ -151,7 +152,8 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 82,
     references: [cwe("78")],
     summary: "User-influenced strings reach exec/spawn/os.system/Runtime.exec.",
-    limitations: "Multi-language sinks (Node, Python, Go, Java) with request-taint heuristics.",
+    limitations:
+      "ts-ast: exec/execSync with a non-literal command. A string literal command is not injection. Regex fallback uses request-taint heuristics and is capped at 75.",
   },
   {
     id: "sql-concat",
@@ -203,7 +205,8 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 74,
     references: [cwe("798")],
     summary: "Private keys, AWS keys, or passwords are embedded in source or Docker ENV.",
-    limitations: "Cloud key prefixes plus JWT secrets assigned to string literals.",
+    limitations:
+      "ts-ast: string literals with cloud-key shape or 40+ hex/base64 assigned to secret/token/key. Identifier names and process.env.* are not credentials. Regex fallback is capped at 75.",
   },
   {
     id: "api-missing-auth",

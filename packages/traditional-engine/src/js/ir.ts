@@ -12,6 +12,8 @@ export interface ParsedCall {
   calleeText: string;
   argsPreview: string;
   firstArg?: string;
+  /** ts-ast: first argument is a string/no-sub template literal. */
+  firstArgLiteral?: boolean;
   line: number;
   col: number;
 }

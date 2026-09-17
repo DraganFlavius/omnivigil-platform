@@ -2,9 +2,11 @@ import type { Hit, SourceFile } from "../types.js";
 import { snippet } from "../findings.js";
 import type { ParsedCall, ParsedModule } from "./ir.js";
 import {
+  assignmentLooksHardcodedSecret,
   childProcessCalls,
   childProcessRisks,
   evalRisks,
+  execCommandIsDynamic,
   htmlSinkRisks,
   jwtCalls,
   looksTainted,
@@ -75,8 +77,7 @@ export function detectFromParsedModule(mod: ParsedModule, file: SourceFile): Hit
   const cpCalls = childProcessCalls(mod);
   const cpRisks = childProcessRisks(mod);
   for (const call of cpCalls) {
-    const args = `${call.firstArg ?? ""} ${call.argsPreview}`;
-    if (looksTainted(args) || /\$\{|\+/.test(args)) {
+    if (execCommandIsDynamic(call, parser)) {
       hits.push(callHit(file, parser, "command-injection", call, `${call.calleeText} executes a tainted or interpolated command.`));
     }
   }
@@ -137,12 +138,8 @@ export function detectFromParsedModule(mod: ParsedModule, file: SourceFile): Hit
         hit(file, parser, "business-privilege-escalation", asg.line, "Role/admin flag taken from the client body."),
       );
     }
-    const value = asg.valuePreview ?? "";
-    if (/(AKIA[0-9A-Z]{16}|-----BEGIN (RSA |EC )?PRIVATE KEY-----)/.test(value)) {
+    if (assignmentLooksHardcodedSecret(asg, parser)) {
       hits.push(hit(file, parser, "secrets-hardcoded", asg.line, "Embedded cloud or private key material."));
-    }
-    if (/api[_-]?secret|jwt[_-]?secret|password\s*[:=]\s*['"][^'"]{8,}/i.test(`${asg.target}=${value}`) && !/process\.env/.test(value)) {
-      hits.push(hit(file, parser, "secrets-hardcoded", asg.line, "Literal secret assignment."));
     }
   }
 

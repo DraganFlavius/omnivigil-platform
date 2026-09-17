@@ -33,6 +33,11 @@ function unwrap(expr: ts.Expression): ts.Expression {
   return cur;
 }
 
+function isLiteralStringExpr(expr: ts.Expression): boolean {
+  const inner = unwrap(expr);
+  return ts.isStringLiteralLike(inner) || ts.isNoSubstitutionTemplateLiteral(inner);
+}
+
 function locOf(sf: ts.SourceFile, node: ts.Node): { line: number; col: number } {
   const pos = sf.getLineAndCharacterOfPosition(node.getStart(sf, false));
   return { line: pos.line + 1, col: pos.character + 1 };
@@ -185,10 +190,12 @@ export function parseTsAst(path: string, content: string, language: JsLanguage):
 
     if (ts.isCallExpression(node)) {
       const { name, calleeText } = calleeParts(node.expression);
-      const first = node.arguments[0] ? clip(node.arguments[0].getText()) : "";
+      const firstExpr = node.arguments[0];
+      const first = firstExpr ? clip(firstExpr.getText()) : "";
       const args = argsPreview(node);
       const { line, col } = locOf(sf, node);
-      calls.push({ name, calleeText, argsPreview: args, firstArg: first, line, col });
+      const firstArgLiteral = firstExpr ? isLiteralStringExpr(firstExpr) : undefined;
+      calls.push({ name, calleeText, argsPreview: args, firstArg: first, firstArgLiteral, line, col });
       if (ts.isIdentifier(node.expression) && node.expression.text === "require" && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
         imports.push({ module: node.arguments[0].text, names: [] });
         if (node.arguments[0].text === "child_process") noteChildProcessModule(["child_process"]);

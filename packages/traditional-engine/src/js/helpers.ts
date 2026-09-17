@@ -94,3 +94,63 @@ export function sqlCalls(mod: ParsedModule): ParsedCall[] {
 export function sendCalls(mod: ParsedModule): ParsedCall[] {
   return mod.calls.filter((call) => call.name === "send" || call.calleeText.endsWith(".send"));
 }
+
+export function isProcessEnvPreview(text: string): boolean {
+  return /\bprocess\.env\b/.test(text);
+}
+
+export function isIdentifierPreview(text: string): boolean {
+  return /^[A-Za-z_$][\w$]*$/.test(text.trim());
+}
+
+function quotedLiteralContent(preview: string): string | undefined {
+  const t = preview.trim();
+  const m = t.match(/^(['"])([\s\S]*)\1$/);
+  if (m) return m[2];
+  if (/^`[^`$]*`$/.test(t)) return t.slice(1, -1);
+  return undefined;
+}
+
+const SECRET_NAME_RE = /(secret|token|password|passwd|api[_-]?key|(^|[^A-Za-z])key([^A-Za-z]|$))/i;
+
+export function looksCloudKeyLiteral(content: string): boolean {
+  return /AKIA[0-9A-Z]{16}/.test(content) || /-----BEGIN (RSA |EC )?PRIVATE KEY-----/.test(content);
+}
+
+export function looksHighEntropySecretLiteral(content: string): boolean {
+  if (content.length < 40) return false;
+  if (/^[0-9a-fA-F]{40,}$/.test(content)) return true;
+  return /^[A-Za-z0-9+/]+=*$/.test(content) && /[A-Za-z]/.test(content) && /[0-9]/.test(content);
+}
+
+/** Name is not a credential. process.env is not a credential. Literals with key shape are. */
+export function assignmentLooksHardcodedSecret(
+  asg: { target: string; valuePreview?: string },
+  parser: ParsedModule["parser"],
+): boolean {
+  const value = asg.valuePreview ?? "";
+  if (isProcessEnvPreview(value)) return false;
+  if (isIdentifierPreview(value)) return false;
+  const content = quotedLiteralContent(value);
+  if (content !== undefined) {
+    if (looksCloudKeyLiteral(content)) return true;
+    if (SECRET_NAME_RE.test(asg.target) && looksHighEntropySecretLiteral(content)) return true;
+    if (parser !== "ts-ast" && /api[_-]?secret|jwt[_-]?secret|password/i.test(asg.target) && content.length >= 8) {
+      return true;
+    }
+    return false;
+  }
+  if (parser === "ts-ast") return false;
+  if (looksCloudKeyLiteral(value)) return true;
+  return /api[_-]?secret|jwt[_-]?secret|password\s*[:=]\s*['"][^'"]{8,}/i.test(`${asg.target}=${value}`);
+}
+
+export function execCommandIsDynamic(call: ParsedCall, parser: ParsedModule["parser"]): boolean {
+  const execLike = call.name === "exec" || call.name === "execSync";
+  if (parser === "ts-ast" && execLike) {
+    if (!call.firstArg) return false;
+    return call.firstArgLiteral !== true;
+  }
+  const args = `${call.firstArg ?? ""} ${call.argsPreview}`;
+  return looksTainted(args) || /\$\{|\+/.test(args);
+}

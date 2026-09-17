@@ -10,14 +10,19 @@ export interface ParseJsOptions {
 }
 
 export function parseJsModule(file: SourceFile, opts: ParseJsOptions = {}): ParsedModule | undefined {
-  const language = jsLanguageOf(file.path);
+  let language = jsLanguageOf(file.path);
   if (!language) return undefined;
+  if (language === "ts" && looksLikeJsx(file.content)) language = "tsx";
   if (opts.skipTsAst) return parseJsRegex(file.path, file.content, language);
   try {
     return parseTsAst(file.path, file.content, language);
   } catch {
     return parseJsRegex(file.path, file.content, language);
   }
+}
+
+function looksLikeJsx(content: string): boolean {
+  return /<[A-Za-z][\w]*(\s|\/|>)/.test(content) && (/<\/[A-Za-z]/.test(content) || /dangerouslySetInnerHTML/.test(content));
 }
 
 export function walkTypeScript(file: SourceFile, opts: ParseJsOptions = {}): Hit[] {
