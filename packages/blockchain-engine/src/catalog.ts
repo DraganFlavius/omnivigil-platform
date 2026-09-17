@@ -28,8 +28,8 @@ export interface DetectorCatalogEntry {
   defaultConfidence: number;
   references: string[];
   summary: string;
-  /** How this detector exceeds typical Slither/Mythril/Aderyn coverage. */
-  beyondCommercial: string;
+  /** Known limits of this detector (regex/IR-lite, not a Slither benchmark). */
+  limitations: string;
 }
 
 const swc = (id: string) => `https://swcregistry.io/docs/SWC-${id}`;
@@ -48,7 +48,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [swc("107"), cwe("841")],
     summary:
       "External call or ETH transfer occurs before storage that should record the effects of the call.",
-    beyondCommercial:
+    limitations:
       "Tracks ETH call/value variants, ERC-777-style token callbacks, and whether a ReentrancyGuard actually covers the violating function.",
   },
   {
@@ -63,7 +63,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [swc("107"), cwe("841")],
     summary:
       "A public function performs an external call while sibling functions mutate the same storage without a shared guard.",
-    beyondCommercial:
+    limitations:
       "Slither's reentrancy checkers are per-function; this correlates shared state across the contract.",
   },
   {
@@ -78,7 +78,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [swc("107"), cwe("841")],
     summary:
       "State is inconsistent across an external call while view functions expose that state to oracles or other protocols.",
-    beyondCommercial:
+    limitations:
       "Read-only reentrancy is routinely missed by Slither, Mythril, and Aderyn on vaults and AMMs.",
   },
   {
@@ -93,7 +93,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [swc("105"), swc("106"), cwe("284")],
     summary:
       "A state-changing function that mints, upgrades, sets owner, or moves funds is public/external without an authorization modifier or msg.sender check.",
-    beyondCommercial:
+    limitations:
       "Uses a privileged-name and privileged-sink list (mint, pause, upgrade, tax, blacklist) rather than only owner-assignment patterns.",
   },
   {
@@ -107,7 +107,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 88,
     references: [swc("115"), cwe("284")],
     summary: "Authorization compares tx.origin, which is spoofable via phishing contracts.",
-    beyondCommercial: "Flags tx.origin even when mixed with msg.sender, which some linters ignore.",
+    limitations: "Flags tx.origin even when mixed with msg.sender, which some linters ignore.",
   },
   {
     id: "oracle-manipulation",
@@ -121,7 +121,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [cwe("337"), "https://owasp.org/www-project-smart-contract-top-10/"],
     summary:
       "Pricing uses a spot AMM reserve, a Chainlink latestAnswer without freshness/heartbeat, or a single-block TWAP.",
-    beyondCommercial:
+    limitations:
       "Commercial tools rarely model oracle freshness, L2 sequencer uptime, or getReserves used as a price.",
   },
   {
@@ -136,7 +136,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [cwe("841")],
     summary:
       "Flash-loan callbacks or same-transaction reserve reads can inflate collateral or drain liquidity.",
-    beyondCommercial:
+    limitations:
       "Detects Aave/Uniswap/Balancer callback names plus spot pricing in the same contract — outside default Slither detectors.",
   },
   {
@@ -151,7 +151,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [cwe("682")],
     summary:
       "Share or collateral math uses token.balanceOf(address(this)) or address(this).balance, which an attacker can inflate with a direct transfer.",
-    beyondCommercial:
+    limitations:
       "First-depositor inflation and ERC-4626 donation are not in Slither's default detector set.",
   },
   {
@@ -165,7 +165,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 70,
     references: [swc("101"), cwe("682")],
     summary: "Division precedes multiplication in share, fee, or exchange-rate math.",
-    beyondCommercial:
+    limitations:
       "Targets vault and AMM formulas, not only generic overflow (which solc0.8 already covers).",
   },
   {
@@ -180,7 +180,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [swc("118"), cwe("665")],
     summary:
       "initialize() is externally callable without initializer protection, or the implementation never disables initializers.",
-    beyondCommercial:
+    limitations:
       "Checks UUPS/transparent patterns, _disableInitializers, and upgradeTo authorization together.",
   },
   {
@@ -195,7 +195,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [cwe("653")],
     summary:
       "A proxy-style contract stores implementation/admin in slot 0 or mixes logic storage with EIP-1967 slots unsafely.",
-    beyondCommercial:
+    limitations:
       "Slither has limited proxy-layout awareness; this flags custom slot schemes and missing storage gaps.",
   },
   {
@@ -210,7 +210,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [cwe("269")],
     summary:
       "A single owner can pause, mint, blacklist, change tax, or upgrade without timelock or multisig signals.",
-    beyondCommercial:
+    limitations:
       "Aggregates privilege surface area rather than emitting isolated 'onlyOwner' info notes.",
   },
   {
@@ -225,7 +225,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [cwe("284")],
     summary:
       "Hidden mint, uncapped tax, trading switch, blacklist, or owner-controlled liquidity removal.",
-    beyondCommercial:
+    limitations:
       "Token honeypot/rug heuristics are the domain of specialized scanners, not Slither/Mythril defaults.",
   },
   {
@@ -239,7 +239,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 84,
     references: [swc("112"), cwe("829")],
     summary: "delegatecall target is a parameter or storage slot writable by an untrusted caller.",
-    beyondCommercial: "Correlates delegatecall with missing access control on the same function.",
+    limitations: "Correlates delegatecall with missing access control on the same function.",
   },
   {
     id: "selfdestruct-reachable",
@@ -252,7 +252,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 80,
     references: [swc("106"), cwe("284")],
     summary: "selfdestruct/suicide is reachable from a public function without strong authorization.",
-    beyondCommercial: "Treats selfdestruct as an upgradeability risk on logic contracts, not only a kill-switch.",
+    limitations: "Treats selfdestruct as an upgradeability risk on logic contracts, not only a kill-switch.",
   },
   {
     id: "unchecked-call-return",
@@ -265,7 +265,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 77,
     references: [swc("104"), cwe("252")],
     summary: "Low-level call/send return value is ignored.",
-    beyondCommercial: "Paired with CEI analysis so failed calls that skip effects are distinguished.",
+    limitations: "Paired with CEI analysis so failed calls that skip effects are distinguished.",
   },
   {
     id: "timestamp-dependence",
@@ -278,7 +278,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 60,
     references: [swc("116"), cwe("330")],
     summary: "block.timestamp or now gates randomness, lottery, or critical settlement.",
-    beyondCommercial: "Only flags when used as entropy or exclusive settlement condition, reducing noise.",
+    limitations: "Only flags when used as entropy or exclusive settlement condition, reducing noise.",
   },
   {
     id: "bytecode-dangerous-ops",
@@ -292,7 +292,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [swc("112")],
     summary:
       "Disassembly shows DELEGATECALL, SELFDESTRUCT, or CALL without a nearby CALLER authorization pattern.",
-    beyondCommercial:
+    limitations:
       "Heimdall/Panoramix-style fallback when source is missing; Slither cannot run without compilation.",
   },
   {
@@ -307,7 +307,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [cwe("269")],
     summary:
       "Live owner, pause, mint, blacklist, tax, LP lock, holder concentration, and anomalous transactions.",
-    beyondCommercial:
+    limitations:
       "Combines static results with chain state — out of scope for Slither/Aderyn/Mythril.",
   },
   {
@@ -321,7 +321,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 66,
     references: [cwe("1104")],
     summary: "Code matches a known-vulnerable fork family (Uniswap V2 pair, naive ERC-4626, etc.).",
-    beyondCommercial: "Fingerprint library for forked DeFi, which generic SAT/symbolic tools do not ship.",
+    limitations: "Fingerprint library for forked DeFi, which generic SAT/symbolic tools do not ship.",
   },
   {
     id: "solana-missing-signer",
@@ -334,7 +334,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 60,
     references: [cwe("284")],
     summary: "Anchor instruction accounts omit Signer or has_one/constraint checks.",
-    beyondCommercial: "EVM tools have zero coverage; this is a first-class skeleton for Solana.",
+    limitations: "EVM tools have zero coverage; this is a first-class skeleton for Solana.",
   },
   {
     id: "move-unconstrained-entry",
@@ -347,7 +347,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 58,
     references: [cwe("284")],
     summary: "Sui/Aptos public entry fun does not require a signer or capability.",
-    beyondCommercial: "Move coverage is absent from Slither/Mythril/Aderyn.",
+    limitations: "Move coverage is absent from Slither/Mythril/Aderyn.",
   },
 ] as const;
 

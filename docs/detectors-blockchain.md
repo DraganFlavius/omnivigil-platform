@@ -18,13 +18,17 @@ The engine (`@omnivigil/blockchain-engine`) combines:
 | AI agents | StaticAnalyst, SemanticReasoner, AttackerSimulator, BusinessLogicChecker | After merge |
 | Solana / Move | Anchor and Move **skeletons** | `vm` is `solana` / `sui` / `aptos` |
 
-**Confidence (0–100).** Each finding starts at the detector default. Every additional independent engine that reports the same detector at the same location adds 12 points (capped). AI agents may add a small semantic boost. `evidence.agreement` and `evidence.engines` record who agreed.
+**Confidence (0–100).** Each finding starts at the detector default, then is capped at **75** when the match comes from the regex/IR-lite parser (not a solc AST). Independent tools (Slither/Aderyn/Mythril) may raise confidence when they agree. `evidence.agreement` and `evidence.engines` record who agreed.
+
+## Limitations
+
+Solidity parsing is regex/IR-lite, not solc AST. Inheritance, modifiers with arguments, and Yul are best-effort. Confidence is capped at 75 for AST-unverified matches. This catalog does not claim to beat Slither without a published benchmark.
 
 **Chains.** First-class EVM: Ethereum (1), Base (8453), Arbitrum (42161), Optimism (10), Polygon (137), BSC (56), Avalanche (43114). Skeletons: Solana (101), Sui (784), Aptos (637).
 
 ## Catalog (SWC / CWE / OWASP)
 
-| Detector ID | SWC | CWE | OWASP SC | Default severity | What it finds | Beyond Slither / Mythril / Aderyn |
+| Detector ID | SWC | CWE | OWASP SC | Default severity | What it finds | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | `reentrancy-cei` | SWC-107 | CWE-841 | SC01-Reentrancy | critical | External call / ETH transfer before storage effects | ETH + token-callback variants; checks whether a guard actually covers the function |
 | `reentrancy-cross-function` | SWC-107 | CWE-841 | SC01-Reentrancy | high | Shared storage reachable from an unguarded sibling | Cross-function correlation, not per-function only |

@@ -8,7 +8,7 @@ describe("detector catalog", () => {
     for (const entry of DETECTOR_CATALOG) {
       expect(entry.cweIds.length + entry.owasp.length).toBeGreaterThan(0);
       expect(entry.defaultConfidence).toBeGreaterThanOrEqual(50);
-      expect(entry.beyondCommercial.length).toBeGreaterThan(10);
+      expect(entry.limitations.length).toBeGreaterThan(10);
     }
   });
 });

@@ -22,4 +22,17 @@ describe("parseSolidity", () => {
     const withdraw = parsed.contracts[0]?.functions.find((fn) => fn.name === "withdraw");
     expect(withdraw?.modifiers).toContain("nonReentrant");
   });
+
+  it("does not crash on a nonstandard OpenZeppelin ReentrancyGuard equivalent", () => {
+    expect(() =>
+      parseSolidity("ReentrancyGuardEquivalent.sol", loadFixture("ReentrancyGuardEquivalent.sol")),
+    ).not.toThrow();
+    const parsed = parseSolidity(
+      "ReentrancyGuardEquivalent.sol",
+      loadFixture("ReentrancyGuardEquivalent.sol"),
+    );
+    const withdraw = parsed.contracts[0]?.functions.find((fn) => fn.name === "withdraw");
+    expect(parsed.contracts[0]?.name).toBe("GuardedVault");
+    expect(withdraw?.name).toBe("withdraw");
+  });
 });

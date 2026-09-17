@@ -1,6 +1,6 @@
 import type { FindingLocation, Severity } from "@omnivigil/core";
 import { catalogEntry } from "./catalog.js";
-import { clamp } from "./confidence.js";
+import { capUnverifiedParserConfidence, clamp } from "./confidence.js";
 import type { EngineFindingDraft, EngineId } from "./types.js";
 
 export interface FindingInit {
@@ -20,7 +20,11 @@ export interface FindingInit {
 
 export function makeFinding(init: FindingInit): EngineFindingDraft {
   const meta = catalogEntry(init.detectorId);
-  const confidence = clamp(init.confidence ?? meta.defaultConfidence);
+  const engines = init.engines ?? ["omnivigil-static"];
+  const confidence = capUnverifiedParserConfidence(
+    clamp(init.confidence ?? meta.defaultConfidence),
+    engines,
+  );
   return {
     detectorId: init.detectorId,
     title: init.title ?? meta.name,
@@ -37,7 +41,7 @@ export function makeFinding(init: FindingInit): EngineFindingDraft {
       "Remediate the weakness and add owner-run invariant tests. OmniVigil does not generate exploits.",
     references: [...meta.references],
     falsePositiveProbability: clamp(100 - confidence),
-    engines: init.engines ?? ["omnivigil-static"],
+    engines,
     evidence: {
       detectorId: init.detectorId,
       functionName: init.functionName,

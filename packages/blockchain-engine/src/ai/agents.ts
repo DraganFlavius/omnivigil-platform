@@ -1,5 +1,5 @@
 import type { EngineAttackPath, EngineFindingDraft, ProtocolKind } from "../types.js";
-import { clamp, scoreAgreement } from "../confidence.js";
+import { capUnverifiedParserConfidence, clamp, scoreAgreement } from "../confidence.js";
 import { makeFinding, sourceLoc } from "../findings.js";
 
 export interface AgentContext {
@@ -15,12 +15,18 @@ export interface AgentRun {
 }
 
 function bump(finding: EngineFindingDraft, delta: number, note: string): EngineFindingDraft {
-  const confidence = scoreAgreement(finding.confidence, finding.engines.length, delta);
+  const engines = finding.engines.includes("omnivigil-ai")
+    ? finding.engines
+    : [...finding.engines, "omnivigil-ai"];
+  const confidence = capUnverifiedParserConfidence(
+    scoreAgreement(finding.confidence, finding.engines.length, delta),
+    engines,
+  );
   return {
     ...finding,
     confidence,
     falsePositiveProbability: clamp(100 - confidence),
-    engines: finding.engines.includes("omnivigil-ai") ? finding.engines : [...finding.engines, "omnivigil-ai"],
+    engines,
     evidence: {
       ...finding.evidence,
       aiNotes: [...(Array.isArray(finding.evidence.aiNotes) ? (finding.evidence.aiNotes as string[]) : []), note],

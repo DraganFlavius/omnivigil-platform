@@ -6,6 +6,19 @@ export function clamp(n: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, Math.round(n)));
 }
 
+/** Regex/IR-lite Solidity matches are not solc-AST verified. */
+export const REGEX_PARSER_CONFIDENCE_CAP = 75;
+
+const AST_ENGINES = new Set(["slither", "aderyn", "mythril", "halmos"]);
+
+export function capUnverifiedParserConfidence(
+  confidence: number,
+  engines: readonly string[] = [],
+): number {
+  if (engines.some((engine) => AST_ENGINES.has(engine))) return clamp(confidence);
+  return clamp(Math.min(confidence, REGEX_PARSER_CONFIDENCE_CAP));
+}
+
 const SEVERITY_RANK: Record<Severity, number> = {
   critical: 5,
   high: 4,
@@ -55,9 +68,9 @@ export function mergeFindings(groups: EngineFindingDraft[][]): EngineFindingDraf
         continue;
       }
       const engines = [...new Set([...existing.engines, ...finding.engines])] as EngineId[];
-      const confidence = scoreAgreement(
-        Math.max(existing.confidence, finding.confidence),
-        engines.length,
+      const confidence = capUnverifiedParserConfidence(
+        scoreAgreement(Math.max(existing.confidence, finding.confidence), engines.length),
+        engines,
       );
       map.set(key, {
         ...existing,
@@ -85,7 +98,10 @@ export function mergeFindings(groups: EngineFindingDraft[][]): EngineFindingDraf
   }
   return [...map.values()].map((finding) => {
     const catalog = CATALOG_BY_ID.get(finding.detectorId);
-    const confidence = scoreAgreement(finding.confidence, finding.engines.length);
+    const confidence = capUnverifiedParserConfidence(
+      scoreAgreement(finding.confidence, finding.engines.length),
+      finding.engines,
+    );
     return {
       ...finding,
       confidence,

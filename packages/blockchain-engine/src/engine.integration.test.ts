@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BlockchainEngine, scanSoliditySource } from "./engine.js";
-import { mergeFindings, scoreAgreement } from "./confidence.js";
+import { mergeFindings } from "./confidence.js";
 import { parseSlitherJson } from "./adapters/external.js";
 import { disassemble } from "./bytecode/disasm.js";
 import { loadFixture } from "./test-utils.js";
@@ -167,6 +167,7 @@ describe("confidence and external adapters", () => {
       engines: ["omnivigil-static"],
       confidence: 80,
     });
+    expect(a.confidence).toBeLessThanOrEqual(75);
     const b = makeFinding({
       detectorId: "reentrancy-cei",
       location: loc,
@@ -176,7 +177,7 @@ describe("confidence and external adapters", () => {
     const merged = mergeFindings([[a], [b]]);
     expect(merged).toHaveLength(1);
     expect(merged[0]!.engines).toEqual(expect.arrayContaining(["omnivigil-static", "slither"]));
-    expect(merged[0]!.confidence).toBeGreaterThanOrEqual(scoreAgreement(80, 2));
+    expect(merged[0]!.confidence).toBeGreaterThan(a.confidence);
     expect(merged[0]!.evidence.agreement).toBe(2);
   });
 

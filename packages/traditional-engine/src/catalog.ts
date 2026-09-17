@@ -28,7 +28,7 @@ export interface DetectorCatalogEntry {
   defaultConfidence: number;
   references: string[];
   summary: string;
-  beyondCommercial: string;
+  limitations: string;
 }
 
 const cwe = (id: string) => `https://cwe.mitre.org/data/definitions/${id}.html`;
@@ -47,7 +47,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 78,
     references: [cwe("79"), "https://owasp.org/www-community/attacks/xss/"],
     summary: "Untrusted data reaches innerHTML, document.write, or equivalent HTML sinks.",
-    beyondCommercial: "TypeScript AST (not just regex) distinguishes identifiers vs. string literals.",
+    limitations: "TypeScript AST (not just regex) distinguishes identifiers vs. string literals.",
   },
   {
     id: "csrf-missing",
@@ -60,7 +60,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 64,
     references: [cwe("352"), "https://owasp.org/www-community/attacks/csrf"],
     summary: "Cookie-authenticated mutating routes lack CSRF tokens or SameSite discipline.",
-    beyondCommercial: "Correlates cookie sessions with POST handlers, not generic csrf_exempt grep only.",
+    limitations: "Correlates cookie sessions with POST handlers, not generic csrf_exempt grep only.",
   },
   {
     id: "ssrf-url",
@@ -73,7 +73,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 80,
     references: [cwe("918"), owasp("10")],
     summary: "Outbound HTTP/file fetch uses a URL taken from query, body, or headers without allowlisting.",
-    beyondCommercial: "Covers fetch/axios/requests/http.Get/RestTemplate with request taint, including cloud-metadata risk notes.",
+    limitations: "Covers fetch/axios/requests/http.Get/RestTemplate with request taint, including cloud-metadata risk notes.",
   },
   {
     id: "open-redirect",
@@ -86,7 +86,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 76,
     references: [cwe("601")],
     summary: "Redirect target is taken from user input without an allowlist.",
-    beyondCommercial: "JS/Python/Go/Java redirect APIs, not only Java Location headers.",
+    limitations: "JS/Python/Go/Java redirect APIs, not only Java Location headers.",
   },
   {
     id: "jwt-misconfiguration",
@@ -99,7 +99,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 84,
     references: [cwe("347"), cwe("327")],
     summary: "Tokens are decoded without signature verification, or alg=none is accepted.",
-    beyondCommercial: "AST-level jwt.decode vs jwt.verify({algorithms:['none']}).",
+    limitations: "AST-level jwt.decode vs jwt.verify({algorithms:['none']}).",
   },
   {
     id: "session-fixation",
@@ -112,7 +112,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 62,
     references: [cwe("384")],
     summary: "Login succeeds without regenerating the session identifier.",
-    beyondCommercial: "Looks at login handlers rather than framework defaults alone.",
+    limitations: "Looks at login handlers rather than framework defaults alone.",
   },
   {
     id: "insecure-cookie",
@@ -125,7 +125,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 72,
     references: [cwe("1004"), cwe("614")],
     summary: "Cookie flags omit HttpOnly, Secure, or SameSite on auth cookies.",
-    beyondCommercial: "Flags cookie session middleware defaults that stay lax in production configs.",
+    limitations: "Flags cookie session middleware defaults that stay lax in production configs.",
   },
   {
     id: "cors-wildcard",
@@ -138,7 +138,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 80,
     references: [cwe("942")],
     summary: "Access-Control-Allow-Origin is * or reflects Origin while credentials are enabled.",
-    beyondCommercial: "Pairs wildcard origins with credentials: true, which generic linters miss.",
+    limitations: "Pairs wildcard origins with credentials: true, which generic linters miss.",
   },
   {
     id: "command-injection",
@@ -151,7 +151,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 82,
     references: [cwe("78")],
     summary: "User-influenced strings reach exec/spawn/os.system/Runtime.exec.",
-    beyondCommercial: "Multi-language sinks (Node, Python, Go, Java) with request-taint heuristics.",
+    limitations: "Multi-language sinks (Node, Python, Go, Java) with request-taint heuristics.",
   },
   {
     id: "sql-concat",
@@ -164,7 +164,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 80,
     references: [cwe("89")],
     summary: "SQL statements are built with concatenation or format strings including request data.",
-    beyondCommercial: "Template-literal and fmt.Sprintf SELECT detection across four languages.",
+    limitations: "Template-literal and fmt.Sprintf SELECT detection across four languages.",
   },
   {
     id: "insecure-deserialization",
@@ -177,7 +177,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 86,
     references: [cwe("502")],
     summary: "pickle, yaml.load, ObjectInputStream, or equivalent deserialize untrusted data.",
-    beyondCommercial: "Includes PyYAML load-without-SafeLoader and Java native serialization.",
+    limitations: "Includes PyYAML load-without-SafeLoader and Java native serialization.",
   },
   {
     id: "eval-code-injection",
@@ -190,7 +190,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 85,
     references: [cwe("94")],
     summary: "eval, Function, or exec compiles attacker-influenced code.",
-    beyondCommercial: "TypeScript AST Function constructor vs. identifier eval.",
+    limitations: "TypeScript AST Function constructor vs. identifier eval.",
   },
   {
     id: "secrets-hardcoded",
@@ -203,7 +203,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 74,
     references: [cwe("798")],
     summary: "Private keys, AWS keys, or passwords are embedded in source or Docker ENV.",
-    beyondCommercial: "Cloud key prefixes plus JWT secrets assigned to string literals.",
+    limitations: "Cloud key prefixes plus JWT secrets assigned to string literals.",
   },
   {
     id: "api-missing-auth",
@@ -216,7 +216,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 78,
     references: [cwe("306")],
     summary: "Mutating or data-bearing operations declare no security requirement.",
-    beyondCommercial: "Walks OpenAPI 2/3 operations, not only global security schemes.",
+    limitations: "Walks OpenAPI 2/3 operations, not only global security schemes.",
   },
   {
     id: "api-idor",
@@ -229,7 +229,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 70,
     references: [cwe("639")],
     summary: "Paths like /users/{id} have no security scheme or owner-scope parameter.",
-    beyondCommercial: "IDOR heuristic on OpenAPI path params plus handler-level req.params.id.",
+    limitations: "IDOR heuristic on OpenAPI path params plus handler-level req.params.id.",
   },
   {
     id: "api-mass-assignment",
@@ -242,7 +242,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 68,
     references: [cwe("915")],
     summary: "Request schemas allow additionalProperties or bind role/isAdmin from the client.",
-    beyondCommercial: "OpenAPI additionalProperties plus body.role / isAdmin assignments in handlers.",
+    limitations: "OpenAPI additionalProperties plus body.role / isAdmin assignments in handlers.",
   },
   {
     id: "api-missing-rate-limit",
@@ -255,7 +255,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 60,
     references: [cwe("770")],
     summary: "Login, password reset, or expensive POSTs declare no 429 or rate-limit extension.",
-    beyondCommercial: "Looks for x-ratelimit, 429 responses, and express-rate-limit usage.",
+    limitations: "Looks for x-ratelimit, 429 responses, and express-rate-limit usage.",
   },
   {
     id: "graphql-introspection",
@@ -268,7 +268,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 72,
     references: [cwe("200")],
     summary: "Apollo/Yoga introspection is true, exposing the full schema to clients.",
-    beyondCommercial: "Config-level introspection plus missing query-depth/complexity limits.",
+    limitations: "Config-level introspection plus missing query-depth/complexity limits.",
   },
   {
     id: "graphql-unbounded-depth",
@@ -281,7 +281,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 66,
     references: [cwe("770")],
     summary: "GraphQL server has no depth or complexity plugin — nested queries can DoS the resolver graph.",
-    beyondCommercial: "Correlates SDL size with missing graphql-depth-limit / cost analysis.",
+    limitations: "Correlates SDL size with missing graphql-depth-limit / cost analysis.",
   },
   {
     id: "sca-known-vulnerable",
@@ -294,7 +294,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 88,
     references: [cwe("1104"), "https://osv.dev/"],
     summary: "A locked dependency version is below a known-fixed advisory (OSV/GHSA/Snyk-style DB).",
-    beyondCommercial: "Embedded high-signal advisory set plus optional live OSV lookups.",
+    limitations: "Embedded high-signal advisory set plus optional live OSV lookups.",
   },
   {
     id: "sca-license-risk",
@@ -307,7 +307,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 80,
     references: ["https://spdx.org/licenses/"],
     summary: "AGPL, GPL-3, SSPL, or Commons Clause appears in application dependencies.",
-    beyondCommercial: "License policy engine with severity by copyleft strength, not binary deny.",
+    limitations: "License policy engine with severity by copyleft strength, not binary deny.",
   },
   {
     id: "dockerfile-root",
@@ -320,7 +320,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 82,
     references: [cwe("250")],
     summary: "Dockerfile has USER root (or none) and/or unpinned :latest base images, or secrets in ENV.",
-    beyondCommercial: "Combines user, pin, and secret-in-ENV in one container policy.",
+    limitations: "Combines user, pin, and secret-in-ENV in one container policy.",
   },
   {
     id: "k8s-privileged",
@@ -333,7 +333,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 86,
     references: [cwe("250")],
     summary: "Pod securityContext is privileged, hostNetwork/PID, or runs as UID 0.",
-    beyondCommercial: "Custom policies beyond default Checkov IDs, including hostPath notes.",
+    limitations: "Custom policies beyond default Checkov IDs, including hostPath notes.",
   },
   {
     id: "terraform-public-exposure",
@@ -346,7 +346,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 84,
     references: [cwe("668")],
     summary: "S3/GCS ACLs are public or security groups allow the world.",
-    beyondCommercial: "Multi-cloud public ACL and CIDR patterns in one pass.",
+    limitations: "Multi-cloud public ACL and CIDR patterns in one pass.",
   },
   {
     id: "dast-coverage-gap",
@@ -360,7 +360,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: ["https://owasp.org/www-project-web-security-testing-guide/"],
     summary:
       "OmniVigil does not run destructive DAST against customer hosts by default. Nuclei/ZAP adapters remain passive/opt-in.",
-    beyondCommercial: "Explicit ethical default vs. scanners that fire payloads at the URL in inventory.",
+    limitations: "Explicit ethical default vs. scanners that fire payloads at the URL in inventory.",
   },
   {
     id: "business-race-condition",
@@ -373,7 +373,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 58,
     references: [cwe("362")],
     summary: "User stories describe checkout/transfer but code has no lock, transaction, or idempotency key.",
-    beyondCommercial: "Story+code multi-agent check — not a syntactic SAST rule.",
+    limitations: "Story+code multi-agent check — not a syntactic SAST rule.",
   },
   {
     id: "business-incomplete-state-machine",
@@ -386,7 +386,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 56,
     references: [cwe("841")],
     summary: "Status fields can skip terminal checks (paid without captured, cancelled still fulfillable).",
-    beyondCommercial: "Combines documentation language with status assignment sites.",
+    limitations: "Combines documentation language with status assignment sites.",
   },
   {
     id: "business-privilege-escalation",
@@ -399,7 +399,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 76,
     references: [cwe("269")],
     summary: "Authorization trusts role/isAdmin/is_staff from the request body.",
-    beyondCommercial: "BusinessLogicChecker ties this to mass assignment and IDOR.",
+    limitations: "BusinessLogicChecker ties this to mass assignment and IDOR.",
   },
   {
     id: "cross-domain-web3-bridge",
@@ -413,7 +413,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     references: [cwe("829")],
     summary:
       "Application code instantiates ethers/viem/web3 against a contract that already has blockchain-engine findings.",
-    beyondCommercial: "Cross-links traditional and blockchain findings into one attack path.",
+    limitations: "Cross-links traditional and blockchain findings into one attack path.",
   },
 ] as const;
 
