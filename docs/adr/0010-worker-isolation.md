@@ -24,4 +24,4 @@ The next isolation step is a gVisor (or equivalent) child for analyzer execution
 
 ## Consequences
 
-HTTP `POST /v1/scans` only enqueues a leased Scan row. A worker process must be running to execute scans. `OMNIVIGIL_SCAN_SYNC=true` waits for a terminal status; it does not run engines inside the API process.
+HTTP `POST /v1/scans` only enqueues a Scan row (`status=queued`). A worker process must be running to lease and execute scans. `OMNIVIGIL_SCAN_SYNC` is unused leftover; it does not run engines inside the API process and does not block the HTTP response.

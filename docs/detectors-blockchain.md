@@ -64,9 +64,9 @@ Solidity parsing is regex/IR-lite, not solc AST. Inheritance, modifiers with arg
 
 ## Orchestrator
 
-`POST /v1/scans` with `engine: "blockchain"` runs this package on each in-scope **contract** asset. Findings are persisted on the scan. Traditional-engine scans remain queued.
+`POST /v1/scans` with `engine: "blockchain"` enqueues a scan; the **worker** (`apps/api/src/worker.ts`) runs this package on each in-scope **contract** asset. Findings are persisted on the scan. Traditional-engine scans remain a separate engine family.
 
-Set `OMNIVIGIL_SCAN_SYNC=true` to wait for completion in the HTTP request (useful in tests). Set `OMNIVIGIL_SKIP_EXTERNAL_TOOLS=true` to skip spawning Slither/Aderyn/Mythril/Halmos.
+`OMNIVIGIL_SCAN_SYNC` is unused (HTTP does not wait or run engines). Set `OMNIVIGIL_SKIP_EXTERNAL_TOOLS=true` to skip spawning Slither/Aderyn/Mythril/Halmos.
 
 ## References
 

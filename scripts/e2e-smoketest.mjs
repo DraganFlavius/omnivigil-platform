@@ -6,7 +6,7 @@
  *   E2E_REQUIRE=true pnpm e2e   # spawn local API from dist (needs DATABASE_URL)
  */
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -82,66 +82,94 @@ async function waitForHealth(base, timeoutMs = 60_000) {
   throw new Error(`API did not become healthy at ${base}: ${last}`);
 }
 
-async function spawnApi() {
-  const port = Number(process.env.OMNIVIGIL_HTTP_PORT) || (await freePort());
-  const metricsPort = await freePort();
-  const env = {
+function e2eEnv(port, metricsPort) {
+  return {
     ...process.env,
     NODE_ENV: "test",
     OMNIVIGIL_HTTP_HOST: "127.0.0.1",
     OMNIVIGIL_HTTP_PORT: String(port),
     OMNIVIGIL_METRICS_PORT: String(metricsPort),
-    OMNIVIGIL_SCAN_SYNC: "true",
-    OMNIVIGIL_SCAN_DEFER: "true",
+    OMNIVIGIL_WORKER_POLL_MS: "200",
+    OMNIVIGIL_RATE_LIMIT_IP_PER_MIN: "1000",
+    OMNIVIGIL_RATE_LIMIT_USER_PER_MIN: "1000",
+    OMNIVIGIL_RATE_LIMIT_TENANT_PER_MIN: "2000",
+    OMNIVIGIL_RATE_LIMIT_SCAN_PER_MIN: "100",
     OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "true",
     OMNIVIGIL_SANDBOX_RUNTIME: "process",
     OMNIVIGIL_SANDBOX_ALLOW_PROCESS: "true",
     OMNIVIGIL_JWT_SECRET: process.env.OMNIVIGIL_JWT_SECRET || "e2e-jwt-secret-must-be-at-least-32b",
     OMNIVIGIL_API_KEY_PEPPER: process.env.OMNIVIGIL_API_KEY_PEPPER || "e2e-pepper-secret-must-be-32bytes",
-    OMNIVIGIL_LOG_LEVEL: "error",
+    OMNIVIGIL_LOG_LEVEL: "warn",
     DATABASE_URL:
       process.env.DATABASE_URL || "postgresql://omnivigil:omnivigil@localhost:5433/omnivigil?schema=public",
   };
+}
+
+function spawnNode(script, cwd, env, stderrBag) {
+  const child = spawn(process.execPath, [script], {
+    cwd,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  child.on("error", (err) => {
+    stderrBag.text += `spawn error: ${err.message}\n`;
+  });
+  child.stderr?.on("data", (chunk) => {
+    stderrBag.text += String(chunk);
+  });
+  child.stdout?.on("data", (chunk) => {
+    stderrBag.text += String(chunk);
+  });
+  return child;
+}
+
+async function spawnWorker(env, apiDir, distWorker, workerMetrics, stderrBag) {
+  if (!existsSync(distWorker)) {
+    throw new Error(`missing ${distWorker}; nest build must emit dist/worker.js`);
+  }
+  const worker = spawnNode(distWorker, apiDir, env, stderrBag);
+  try {
+    await waitForHealth(workerMetrics, 60_000);
+  } catch (error) {
+    worker.kill("SIGTERM");
+    throw new Error(
+      `${error instanceof Error ? error.message : error}\n${stderrBag.text.slice(-2000)}`,
+    );
+  }
+  return worker;
+}
+
+async function spawnApi() {
+  const port = Number(process.env.OMNIVIGIL_HTTP_PORT) || (await freePort());
+  const metricsPort = await freePort();
+  const env = e2eEnv(port, metricsPort);
   const apiDir = join(root, "apps", "api");
   const distMain = join(apiDir, "dist", "main.js");
   const distWorker = join(apiDir, "dist", "worker.js");
-  const child = spawn(process.execPath, [distMain], {
-    cwd: apiDir,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const worker = spawn(process.execPath, [distWorker], {
-    cwd: apiDir,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let stderr = "";
-  const onErr = (err) => {
-    stderr += `spawn error: ${err.message}\n`;
-  };
-  child.on("error", onErr);
-  worker.on("error", onErr);
-  child.stderr?.on("data", (chunk) => {
-    stderr += String(chunk);
-  });
-  worker.stderr?.on("data", (chunk) => {
-    stderr += String(chunk);
-  });
+  if (!existsSync(distMain)) {
+    throw new Error(`missing ${distMain}; build the API first`);
+  }
+  const stderrBag = { text: "" };
+  const child = spawnNode(distMain, apiDir, env, stderrBag);
   const base = `http://127.0.0.1:${port}`;
   const workerMetrics = `http://127.0.0.1:${metricsPort}`;
   try {
     await waitForHealth(base);
   } catch (error) {
     child.kill("SIGTERM");
-    worker.kill("SIGTERM");
-    throw new Error(`${error instanceof Error ? error.message : error}\n${stderr.slice(-2000)}`);
+    throw new Error(`${error instanceof Error ? error.message : error}\n${stderrBag.text.slice(-2000)}`);
   }
-  return { base, child, worker, workerMetrics };
+  const worker = await spawnWorker(env, apiDir, distWorker, workerMetrics, stderrBag).catch((error) => {
+    child.kill("SIGTERM");
+    throw error;
+  });
+  return { base, child, worker, workerMetrics, stderrBag };
 }
 
 export async function runPlatformSmoke() {
   let child = null;
   let worker = null;
+  let stderrBag = { text: "" };
   let base = process.env.E2E_BASE_URL?.replace(/\/$/, "");
   let metricsBase = process.env.E2E_WORKER_METRICS_URL?.replace(/\/$/, "") || base;
   try {
@@ -152,6 +180,7 @@ export async function runPlatformSmoke() {
         metricsBase = spawned.workerMetrics;
         child = spawned.child;
         worker = spawned.worker;
+        stderrBag = spawned.stderrBag;
       } catch (error) {
         if (!requireE2E) {
           console.log(
@@ -227,13 +256,18 @@ export async function runPlatformSmoke() {
       body: { projectId, engine: "orchestrated", trigger: "api", priorityWeight: 9 },
     });
     let scanBody = scan.body;
+    if (scanBody.status === "completed") {
+      throw new Error("HTTP POST /v1/scans must enqueue only; worker completes the scan");
+    }
     const deadline = Date.now() + 90_000;
     while (scanBody.status !== "completed" && scanBody.status !== "failed" && Date.now() < deadline) {
       await delay(500);
       scanBody = (await request(base, "GET", `/v1/scans/${scanBody.id}`, { token })).body;
     }
     if (scanBody.status !== "completed") {
-      throw new Error(`scan did not complete: ${scanBody.status} ${scanBody.errorMessage ?? ""}`);
+      throw new Error(
+        `scan did not complete: ${scanBody.status} ${scanBody.errorMessage ?? ""}\n${stderrBag.text.slice(-4000)}`,
+      );
     }
 
     const workflow = (await request(base, "GET", `/v1/scans/${scanBody.id}/workflow`, { token })).body;

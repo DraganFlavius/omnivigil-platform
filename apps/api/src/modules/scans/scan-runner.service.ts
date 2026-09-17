@@ -126,12 +126,16 @@ export class ScanRunnerService {
    * `FOR UPDATE SKIP LOCKED`, then execute that id.
    */
   async drainOnce(): Promise<boolean> {
-    const depth = await this.prisma.scan.count({
-      where: {
-        OR: [{ status: "queued" }, { status: "running", leaseUntil: { lt: new Date() } }],
-      },
-    });
-    setQueueDepth(depth);
+    try {
+      const depth = await this.prisma.scan.count({
+        where: {
+          OR: [{ status: "queued" }, { status: "running", leaseUntil: { lt: new Date() } }],
+        },
+      });
+      setQueueDepth(depth);
+    } catch {
+      setQueueDepth(0);
+    }
     return runClaimedDrain(
       () => claimNextScan(this.prisma, this.owner),
       (claimed) => this.execute(claimed.tenantId, claimed.id, claimed.createdBy, { alreadyLeased: true }),

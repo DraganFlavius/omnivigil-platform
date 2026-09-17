@@ -7,7 +7,7 @@ SET status = 'running',
     lease_until = now() + interval '2 minutes',
     heartbeat_at = now(),
     started_at = COALESCE(started_at, now()),
-    attempts = attempts + 1
+    attempts = scans.attempts + 1
 WHERE id = (
   SELECT id FROM scans
   WHERE status = 'queued'
@@ -25,7 +25,7 @@ SET status = 'running',
     lease_until = now() + interval '2 minutes',
     heartbeat_at = now(),
     started_at = COALESCE(started_at, now()),
-    attempts = attempts + 1
+    attempts = scans.attempts + 1
 WHERE id = $2::uuid
   AND (
     status = 'queued'
@@ -70,11 +70,18 @@ type QueryClient = {
 function mapClaimRow(row: unknown): ClaimedScan | null {
   if (!row || typeof row !== "object") return null;
   const record = row as { id?: unknown; tenant_id?: unknown; created_by?: unknown; attempts?: unknown };
-  if (typeof record.id !== "string" || typeof record.tenant_id !== "string") return null;
+  const id = typeof record.id === "string" ? record.id : record.id != null ? String(record.id) : "";
+  const tenantId =
+    typeof record.tenant_id === "string"
+      ? record.tenant_id
+      : record.tenant_id != null
+        ? String(record.tenant_id)
+        : "";
+  if (!id || !tenantId) return null;
   return {
-    id: record.id,
-    tenantId: record.tenant_id,
-    createdBy: typeof record.created_by === "string" ? record.created_by : null,
+    id,
+    tenantId,
+    createdBy: typeof record.created_by === "string" ? record.created_by : record.created_by != null ? String(record.created_by) : null,
     attempts: Number(record.attempts ?? 0),
   };
 }

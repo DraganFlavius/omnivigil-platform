@@ -23,6 +23,14 @@ describe("environment validation", () => {
     expect(parsed.OMNIVIGIL_SANDBOX_RUNTIME).toBe("process");
     expect(parsed.OMNIVIGIL_SCAN_DEFER).toBe(false);
     expect(parsed.OMNIVIGIL_WORKER_POLL_MS).toBe(2000);
+    expect(
+      envSchema.parse({
+        DATABASE_URL: "postgresql://omnivigil:omnivigil@localhost:5432/omnivigil",
+        OMNIVIGIL_JWT_SECRET: "x".repeat(32),
+        OMNIVIGIL_API_KEY_PEPPER: "y".repeat(32),
+        OMNIVIGIL_WORKER_POLL_MS: "200",
+      }).OMNIVIGIL_WORKER_POLL_MS,
+    ).toBe(200);
     expect(parsed.OMNIVIGIL_AI_PROVIDER).toBe("mock");
   });
 });

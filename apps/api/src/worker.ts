@@ -14,7 +14,7 @@ async function sleep(ms: number): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   await hydrateSecretsFromManager();
-  const app = await NestFactory.createApplicationContext(WorkerModule, { bufferLogs: true });
+  const app = await NestFactory.createApplicationContext(WorkerModule, { bufferLogs: false });
   const runner = app.get(ScanRunnerService);
   const pollMs = Number(process.env.OMNIVIGIL_WORKER_POLL_MS ?? 2000);
   const metricsPort = Number(process.env.OMNIVIGIL_METRICS_PORT ?? 9464);
