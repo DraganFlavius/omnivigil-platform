@@ -72,13 +72,13 @@ describe("concurrent drainOnce", () => {
     const db = {
       $queryRawUnsafe: async (sql: string, ...values: unknown[]) => {
         seen.push(sql);
-        expect(sql).toContain("FOR UPDATE SKIP LOCKED");
+        expect(sql).toContain("claim_next_scan");
         expect(values[0]).toBe("worker-a:1");
         return [];
       },
     };
     await expect(claimNextScan(db, "worker-a:1")).resolves.toBeNull();
-    expect(seen[0]).toContain("FOR UPDATE SKIP LOCKED");
+    expect(seen[0]).toContain("claim_next_scan");
   });
 });
 

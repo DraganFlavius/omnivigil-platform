@@ -18,6 +18,7 @@ WHERE id = (
 )
 RETURNING id, tenant_id, created_by, attempts`;
 
+export const CLAIM_NEXT_SCAN_CALL = `SELECT id, tenant_id, created_by, attempts FROM claim_next_scan($1)`;
 export const CLAIM_SCAN_BY_ID_SQL = `UPDATE scans
 SET status = 'running',
     lease_owner = $1,
@@ -31,6 +32,7 @@ WHERE id = $2::uuid
     OR (status = 'running' AND lease_until < now())
   )
 RETURNING id, tenant_id, created_by, attempts`;
+export const CLAIM_SCAN_BY_ID_CALL = `SELECT id, tenant_id, created_by, attempts FROM claim_scan_by_id($1, $2::uuid)`;
 
 export const MAX_SCAN_ATTEMPTS = 3;
 export const SCAN_LEASE_MS = 120_000;
@@ -78,7 +80,7 @@ function mapClaimRow(row: unknown): ClaimedScan | null {
 }
 
 export async function claimNextScan(db: QueryClient, owner: string): Promise<ClaimedScan | null> {
-  const rows = await db.$queryRawUnsafe(CLAIM_NEXT_SCAN_SQL, owner);
+  const rows = await db.$queryRawUnsafe(CLAIM_NEXT_SCAN_CALL, owner);
   return Array.isArray(rows) ? mapClaimRow(rows[0]) : null;
 }
 
@@ -87,6 +89,6 @@ export async function claimScanById(
   owner: string,
   scanId: string,
 ): Promise<ClaimedScan | null> {
-  const rows = await db.$queryRawUnsafe(CLAIM_SCAN_BY_ID_SQL, owner, scanId);
+  const rows = await db.$queryRawUnsafe(CLAIM_SCAN_BY_ID_CALL, owner, scanId);
   return Array.isArray(rows) ? mapClaimRow(rows[0]) : null;
 }

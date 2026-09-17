@@ -20,5 +20,6 @@ Use **defense in depth**:
 ## Consequences
 
 - Request handling for tenant data should go through `withTenant` so RLS and the application filter agree.
-- The local superuser/table-owner role bypasses RLS. Production must use a non-owner database role and eventually `FORCE ROW LEVEL SECURITY`.
+- The local superuser/table-owner role bypasses RLS unless `FORCE ROW LEVEL SECURITY` is set. Superusers still bypass FORCE RLS.
+- Production `DATABASE_URL` MUST use a LOGIN role that inherits `omnivigil_app` (`NOBYPASSRLS`), not the table owner. See migration `20260917130000_force_rls`.
 - Cross-tenant platform administration is intentionally absent in the foundation.

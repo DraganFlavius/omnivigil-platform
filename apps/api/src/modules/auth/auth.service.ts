@@ -84,6 +84,7 @@ export class AuthService {
             status: "active",
           },
         });
+        await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenant.id}, true)`;
         const user = await tx.user.create({
           data: {
             tenantId: tenant.id,
@@ -115,9 +116,11 @@ export class AuthService {
 
   async login(input: unknown): Promise<AuthTokenResponse> {
     const data = loginSchema.parse(input);
-    const user = await this.prisma.user.findFirst({
-      where: { email: data.email.toLowerCase(), deletedAt: null },
-    });
+    const user = await this.prisma.withIdentityLookup((tx) =>
+      tx.user.findFirst({
+        where: { email: data.email.toLowerCase(), deletedAt: null },
+      }),
+    );
     if (!user || !(await verifyPassword(data.password, user.passwordHash))) {
       throw new AppError("unauthorized", "invalid credentials");
     }
@@ -127,9 +130,11 @@ export class AuthService {
     if (!tenant || tenant.status !== "active") {
       throw new AppError("forbidden", "tenant is not active");
     }
-    const membership = await this.prisma.tenantMembership.findUnique({
-      where: { userId_tenantId: { userId: user.id, tenantId: user.tenantId } },
-    });
+    const membership = await this.prisma.withTenant(user.tenantId, (tx) =>
+      tx.tenantMembership.findUnique({
+        where: { userId_tenantId: { userId: user.id, tenantId: user.tenantId } },
+      }),
+    );
     if (!membership) {
       throw new AppError("forbidden", "no membership in default tenant");
     }
@@ -153,36 +158,48 @@ export class AuthService {
       throw new AppError("unauthorized", "oidc token is missing an email claim");
     }
     const email = emailRaw.toLowerCase();
-    let user = await this.prisma.user.findFirst({
-      where: { email, deletedAt: null },
-    });
+    let user = await this.prisma.withIdentityLookup((tx) =>
+      tx.user.findFirst({
+        where: { email, deletedAt: null },
+      }),
+    );
     if (!user) {
       const passwordHash = await hashPassword(`oidc:${randomBytes(32).toString("hex")}`);
-      user = await this.prisma.user.create({
-        data: {
-          tenantId: tenant.id,
-          email,
-          name: typeof payload.name === "string" ? payload.name.slice(0, 120) : email,
-          role: "viewer",
-          passwordHash,
-        },
-      });
-      await this.prisma.tenantMembership.create({
-        data: { userId: user.id, tenantId: tenant.id, role: "viewer" },
-      });
+      user = await this.prisma.withTenant(tenant.id, (tx) =>
+        tx.user.create({
+          data: {
+            tenantId: tenant.id,
+            email,
+            name: typeof payload.name === "string" ? payload.name.slice(0, 120) : email,
+            role: "viewer",
+            passwordHash,
+          },
+        }),
+      );
+      await this.prisma.withTenant(tenant.id, (tx) =>
+        tx.tenantMembership.create({
+          data: { userId: user!.id, tenantId: tenant.id, role: "viewer" },
+        }),
+      );
     } else {
-      const existing = await this.prisma.tenantMembership.findUnique({
-        where: { userId_tenantId: { userId: user.id, tenantId: tenant.id } },
-      });
+      const existing = await this.prisma.withIdentityLookup((tx) =>
+        tx.tenantMembership.findUnique({
+          where: { userId_tenantId: { userId: user!.id, tenantId: tenant.id } },
+        }),
+      );
       if (!existing) {
-        await this.prisma.tenantMembership.create({
-          data: { userId: user.id, tenantId: tenant.id, role: "viewer" },
-        });
+        await this.prisma.withTenant(tenant.id, (tx) =>
+          tx.tenantMembership.create({
+            data: { userId: user!.id, tenantId: tenant.id, role: "viewer" },
+          }),
+        );
       }
     }
-    const membership = await this.prisma.tenantMembership.findUnique({
-      where: { userId_tenantId: { userId: user.id, tenantId: tenant.id } },
-    });
+    const membership = await this.prisma.withTenant(tenant.id, (tx) =>
+      tx.tenantMembership.findUnique({
+        where: { userId_tenantId: { userId: user.id, tenantId: tenant.id } },
+      }),
+    );
     if (!membership) {
       throw new AppError("forbidden", "no membership in tenant");
     }
@@ -284,11 +301,13 @@ export class AuthService {
   }
 
   async listMemberships(principal: AuthenticatedPrincipal): Promise<TenantMembership[]> {
-    const rows = await this.prisma.tenantMembership.findMany({
-      where: { userId: principal.userId },
-      include: { tenant: { select: { name: true, slug: true, deletedAt: true, status: true } } },
-      orderBy: { createdAt: "asc" },
-    });
+    const rows = await this.prisma.withIdentityLookup((tx) =>
+      tx.tenantMembership.findMany({
+        where: { userId: principal.userId },
+        include: { tenant: { select: { name: true, slug: true, deletedAt: true, status: true } } },
+        orderBy: { createdAt: "asc" },
+      }),
+    );
     return rows
       .filter((row) => !row.tenant.deletedAt && row.tenant.status === "active")
       .map((row) => ({
@@ -304,10 +323,12 @@ export class AuthService {
 
   async switchTenant(principal: AuthenticatedPrincipal, input: unknown): Promise<AuthTokenResponse> {
     const data = switchTenantSchema.parse(input);
-    const membership = await this.prisma.tenantMembership.findUnique({
-      where: { userId_tenantId: { userId: principal.userId, tenantId: data.tenantId } },
-      include: { tenant: true, user: true },
-    });
+    const membership = await this.prisma.withIdentityLookup((tx) =>
+      tx.tenantMembership.findUnique({
+        where: { userId_tenantId: { userId: principal.userId, tenantId: data.tenantId } },
+        include: { tenant: true, user: true },
+      }),
+    );
     if (!membership || membership.tenant.deletedAt || membership.tenant.status !== "active") {
       throw new AppError("forbidden", "no membership in tenant");
     }
@@ -334,15 +355,19 @@ export class AuthService {
         audience: this.config.get("OMNIVIGIL_JWT_AUDIENCE", { infer: true }),
       });
       const claims = parseAccessTokenPayload(raw);
-      const user = await this.prisma.user.findFirst({
-        where: { id: claims.sub, deletedAt: null },
-      });
+      const user = await this.prisma.withTenant(claims.tid, (tx) =>
+        tx.user.findFirst({
+          where: { id: claims.sub, deletedAt: null },
+        }),
+      );
       if (!user) {
         throw new AppError("unauthorized", "invalid token");
       }
-      const membership = await this.prisma.tenantMembership.findUnique({
-        where: { userId_tenantId: { userId: user.id, tenantId: claims.tid } },
-      });
+      const membership = await this.prisma.withTenant(claims.tid, (tx) =>
+        tx.tenantMembership.findUnique({
+          where: { userId_tenantId: { userId: user.id, tenantId: claims.tid } },
+        }),
+      );
       if (!membership) {
         throw new AppError("unauthorized", "invalid token");
       }
@@ -371,23 +396,29 @@ export class AuthService {
   private async authenticateApiKey(raw: string): Promise<AuthenticatedPrincipal> {
     const keyHash = hashApiKey(raw, this.config.get("OMNIVIGIL_API_KEY_PEPPER", { infer: true }));
     const now = new Date();
-    const key = await this.prisma.apiKey.findFirst({
-      where: { keyHash, revokedAt: null },
-      include: { user: true, tenant: true },
-    });
+    const key = await this.prisma.withIdentityLookup((tx) =>
+      tx.apiKey.findFirst({
+        where: { keyHash, revokedAt: null },
+        include: { user: true, tenant: true },
+      }),
+    );
     if (!key || key.user.deletedAt || key.tenant.deletedAt || key.tenant.status !== "active") {
       throw new AppError("unauthorized", "invalid api key");
     }
     if (key.expiresAt && key.expiresAt <= now) {
       throw new AppError("unauthorized", "api key expired");
     }
-    const membership = await this.prisma.tenantMembership.findUnique({
-      where: { userId_tenantId: { userId: key.userId, tenantId: key.tenantId } },
-    });
-    await this.prisma.apiKey.update({
-      where: { id: key.id },
-      data: { lastUsedAt: now },
-    });
+    const membership = await this.prisma.withTenant(key.tenantId, (tx) =>
+      tx.tenantMembership.findUnique({
+        where: { userId_tenantId: { userId: key.userId, tenantId: key.tenantId } },
+      }),
+    );
+    await this.prisma.withTenant(key.tenantId, (tx) =>
+      tx.apiKey.update({
+        where: { id: key.id },
+        data: { lastUsedAt: now },
+      }),
+    );
     return toPrincipal(
       {
         ...key.user,
