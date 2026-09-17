@@ -7,6 +7,7 @@ import { AssetsModule } from "./modules/assets/assets.module";
 import { AuditModule } from "./modules/audit/audit.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DashboardModule } from "./modules/dashboard/dashboard.module";
+import { DestinationsModule } from "./modules/destinations/destinations.module";
 import { FindingsModule } from "./modules/findings/findings.module";
 import { HealthModule } from "./modules/health/health.module";
 import { OpsModule } from "./modules/ops/ops.module";
@@ -59,6 +60,7 @@ import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
     FindingsModule,
     ReportsModule,
     DashboardModule,
+    DestinationsModule,
     AuditModule,
     OpsModule,
     HealthModule,

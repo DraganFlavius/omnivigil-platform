@@ -78,7 +78,7 @@ export async function upsertFindingDraft(
     asset: AssetIdentity;
     attackPathEdges: unknown;
   },
-): Promise<{ id: string; action: "insert" | "update" | "regress" | "fp_regress" }> {
+): Promise<{ id: string; action: "insert" | "update" | "regress" | "fp_regress"; fingerprint: string; detectorId: string; severity: FindingDraftInput["severity"]; confidence: number; location: FindingLocation }> {
   const selector =
     args.draft.location.kind === "contract" ? args.draft.location.functionSelector ?? null : null;
   const chainId =
@@ -177,7 +177,7 @@ export async function upsertFindingDraft(
         ...payload,
       },
     });
-    return { id: row.id, action: "insert" };
+    return { id: row.id, action: "insert", fingerprint, detectorId: args.draft.detectorId, severity: args.draft.severity, confidence: args.draft.confidence, location: args.draft.location };
   }
 
   const mergedEngines = Array.from(new Set([...(existing.enginesAgreeing ?? []), ...enginesAgreeing]));
@@ -202,5 +202,5 @@ export async function upsertFindingDraft(
       },
     });
   }
-  return { id: row.id, action };
+  return { id: row.id, action, fingerprint, detectorId: args.draft.detectorId, severity: args.draft.severity, confidence: args.draft.confidence, location: args.draft.location };
 }

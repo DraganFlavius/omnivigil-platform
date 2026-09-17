@@ -34,6 +34,7 @@ import {
 import { aggregatePriors } from "@omnivigil/feedback";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
+import { DestinationDispatchService } from "../destinations/destination-dispatch.service";
 import { persistWorkflowOutput } from "./scan-persist";
 import {
   SCAN_HEARTBEAT_MS,
@@ -119,6 +120,7 @@ export class ScanRunnerService {
     private readonly prisma: PrismaService,
     private readonly blockchain: BlockchainEngine,
     private readonly traditional: TraditionalEngine,
+    private readonly destinations: DestinationDispatchService,
   ) {}
 
   /**
@@ -235,11 +237,12 @@ export class ScanRunnerService {
         scanTraditional: (asset) => this.runTraditional(asset, related),
       });
 
-      const pendingAlerts = await persistWorkflowOutput(this.prisma, {
+      const persisted = await persistWorkflowOutput(this.prisma, {
         tenantId,
         scanId,
         projectId: scan.projectId,
         projectName: scan.project.name,
+        tenantName: scan.tenant.name,
         actorUserId,
         output,
       });
@@ -250,7 +253,18 @@ export class ScanRunnerService {
         recordAiAgent(agent.name, agent.tokens, agent.durationSec);
       }
       observeScan(scan.engine, "succeeded", (Date.now() - started) / 1000);
-      await this.dispatchAlerts(tenantId, pendingAlerts);
+      await this.destinations.dispatchAfterScan({
+        tenantId,
+        projectId: scan.projectId,
+        scanId,
+        tenantName: scan.tenant.name,
+        projectName: scan.project.name,
+        actorUserId,
+        newFindings: persisted.newFindings,
+        regressedFindings: persisted.regressedFindings,
+        sarifReportId: persisted.sarifReportId,
+      });
+      await this.dispatchAlerts(tenantId, persisted.alerts);
     } catch (error) {
       observeScan(scan.engine, "failed", (Date.now() - started) / 1000);
       const message = error instanceof Error ? error.message : String(error);
@@ -288,6 +302,18 @@ export class ScanRunnerService {
           },
         });
       });
+      if (nextStatus === "failed") {
+        await this.destinations.dispatchAfterScan({
+          tenantId,
+          projectId: scan.projectId,
+          scanId,
+          tenantName: scan.tenant.name,
+          projectName: scan.project.name,
+          actorUserId,
+          newFindings: [],
+          regressedFindings: [],
+        });
+      }
     } finally {
       clearInterval(heartbeat);
       workersActive.dec();

@@ -111,6 +111,11 @@ enum AlertChannel {
   pagerduty
 }
 
+enum DestinationType {
+  webhook
+  email_disabled
+}
+
 model Tenant {
   id        String       @id @default(uuid()) @db.Uuid
   name      String       @db.VarChar(120)
@@ -142,6 +147,7 @@ model Tenant {
   onChainWatches OnChainWatch[]
   findingFeedback FindingFeedback[]
   evidencePacks  EvidencePack[]
+  destinations   TenantDestination[]
 
   @@index([deletedAt])
   @@map("tenants")
@@ -594,4 +600,23 @@ model EvidencePack {
 
   @@index([tenantId, projectId])
   @@map("evidence_packs")
+}
+
+/// Owner webhook destinations. type=email_disabled until Prompt 15+ (no SMTP).
+model TenantDestination {
+  id         String          @id @default(uuid()) @db.Uuid
+  tenantId   String          @map("tenant_id") @db.Uuid
+  type       DestinationType
+  url        String          @db.VarChar(2048)
+  secretHash String          @map("secret_hash")
+  keyPrefix  String          @map("key_prefix") @db.VarChar(16)
+  events     String[]        @default(["scan.completed", "finding.regressed"])
+  createdBy  String          @map("created_by") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  disabledAt DateTime?       @map("disabled_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("tenant_destinations")
 }

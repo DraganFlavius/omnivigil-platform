@@ -34,9 +34,12 @@ describe("RolesGuard", () => {
     expect(guard.canActivate(context(viewer))).toBe(true);
   });
 
-  it("blocks viewers from owner/admin-only routes", () => {
+  it("blocks analysts from owner/admin-only routes", () => {
     const guard = new RolesGuard(reflector(["owner", "admin"]));
     expect(() => guard.canActivate(context(viewer))).toThrow();
+    expect(() =>
+      guard.canActivate(context({ ...viewer, role: "analyst", email: "a@example.com" })),
+    ).toThrow();
     expect(
       guard.canActivate(
         context({ ...viewer, role: "admin" }),

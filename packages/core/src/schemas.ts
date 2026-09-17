@@ -20,7 +20,7 @@ import {
   WORKFLOW_TRIGGERS,
 } from "./enums.js";
 import { checksumAddress, isEvmAddress } from "./evm-address.js";
-import { assertPublicHttpUrl, assertRepositoryUrl, sanitizeSourceMap } from "./input-guard.js";
+import { assertOwnerWebhookUrl, assertPublicHttpUrl, assertRepositoryUrl, sanitizeSourceMap } from "./input-guard.js";
 import { PERMISSIONS } from "./rbac.js";
 
 export const uuidSchema = z.string().uuid();
@@ -361,6 +361,47 @@ export const createGitWebhookSchema = z.object({
 export const createOnChainWatchSchema = z.object({
   assetId: uuidSchema,
 });
+
+export const createDestinationSchema = z
+  .object({
+    type: z.enum(["webhook", "email_disabled"]),
+    url: z.string().max(2048).optional(),
+    secret: z.string().max(256).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.type === "email_disabled") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "email_disabled until Prompt 15+",
+        path: ["type"],
+      });
+      return;
+    }
+    if (!value.url) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "url is required",
+        path: ["url"],
+      });
+    } else {
+      try {
+        assertOwnerWebhookUrl(value.url);
+      } catch (error) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: error instanceof Error ? error.message : "invalid url",
+          path: ["url"],
+        });
+      }
+    }
+    if (!value.secret || value.secret.length < 16) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "secret must be at least 16 characters",
+        path: ["secret"],
+      });
+    }
+  });
 
 export const listAuditQuerySchema = z.object({
   action: z.string().min(1).max(64).optional(),

@@ -5,6 +5,7 @@ import { BlockchainEngine } from "@omnivigil/blockchain-engine";
 import { TraditionalEngine } from "@omnivigil/traditional-engine";
 import { sharedAnalysisCache } from "@omnivigil/platform";
 import { loadEnv } from "./config/env";
+import { DestinationDispatchService } from "./modules/destinations/destination-dispatch.service";
 import { ScanRunnerService } from "./modules/scans/scan-runner.service";
 import { PrismaModule } from "./prisma/prisma.module";
 
@@ -33,6 +34,7 @@ const skipExternal = process.env.OMNIVIGIL_SKIP_EXTERNAL_TOOLS === "true";
   ],
   providers: [
     ScanRunnerService,
+    DestinationDispatchService,
     {
       provide: BlockchainEngine,
       useFactory: () => new BlockchainEngine({ skipExternalTools: skipExternal, cache: sharedAnalysisCache }),

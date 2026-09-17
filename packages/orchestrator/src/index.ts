@@ -3,6 +3,16 @@ export { ingest } from "./ingest.js";
 export { verifyHmacSha256, parseGithubEvent, parseGitlabEvent } from "./webhooks.js";
 export { pollContract, bytecodeChanged } from "./onchain.js";
 export { buildFindingAlert, deliverAlert } from "./alerts.js";
+export {
+  assertWebhookDispatchTarget,
+  buildDestinationPayload,
+  deliverDestinationWebhook,
+  planDestinationEvents,
+  redactWebhookFinding,
+  signDestinationBody,
+  verifyDestinationSignature,
+} from "./destinations.js";
+export type { DestinationWebhookPayload, WebhookFinding } from "./destinations.js";
 export { assertSsoConfig, readJwtPayload, validateOidcClaims } from "./sso.js";
 export { shouldPurge } from "./retention.js";
 export { withSpan } from "./tracing.js";

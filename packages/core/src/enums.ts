@@ -89,6 +89,12 @@ export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
 export const ALERT_CHANNELS = ["webhook", "slack", "pagerduty"] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 
+export const DESTINATION_TYPES = ["webhook", "email_disabled"] as const;
+export type DestinationType = (typeof DESTINATION_TYPES)[number];
+
+export const DESTINATION_EVENTS = ["scan.completed", "finding.regressed"] as const;
+export type DestinationEvent = (typeof DESTINATION_EVENTS)[number];
+
 export const SSO_PROVIDERS = ["none", "oidc", "saml"] as const;
 export type SsoProvider = (typeof SSO_PROVIDERS)[number];
 
@@ -109,6 +115,7 @@ export const AUDIT_ACTIONS = [
   "finding.regressed",
   "retention.purge",
   "secrets.rotate",
+  "destination.dispatch",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "./errors.js";
 import {
+  assertOwnerWebhookUrl,
   assertPublicHttpUrl,
   assertRepositoryUrl,
   isPrivateOrLocalHostname,
@@ -22,7 +23,19 @@ describe("input-guard", () => {
     expect(isPrivateOrLocalHostname("192.168.0.8")).toBe(true);
     expect(isPrivateOrLocalHostname("169.254.169.254")).toBe(true);
     expect(isPrivateOrLocalHostname("metadata.google.internal")).toBe(true);
+    expect(isPrivateOrLocalHostname("metadata")).toBe(true);
     expect(isPrivateOrLocalHostname("app.example.com")).toBe(false);
+  });
+
+  it("rejects owner webhook SSRF and non-https targets", () => {
+    expect(assertOwnerWebhookUrl("https://hooks.example.com/ov")).toContain("https://hooks.example.com");
+    expect(() => assertOwnerWebhookUrl("http://127.0.0.1")).toThrow(AppError);
+    expect(() => assertOwnerWebhookUrl("http://169.254.169.254")).toThrow(AppError);
+    expect(() => assertOwnerWebhookUrl("https://127.0.0.1")).toThrow(AppError);
+    expect(() => assertOwnerWebhookUrl("https://169.254.169.254")).toThrow(AppError);
+    expect(() => assertOwnerWebhookUrl("https://10.1.2.3/hook")).toThrow(AppError);
+    expect(() => assertOwnerWebhookUrl("https://metadata.google.internal")).toThrow(AppError);
+    expect(() => assertOwnerWebhookUrl("http://hooks.example.com/ov")).toThrow(AppError);
   });
 
   it("allowlists git hosts for repository URLs", () => {

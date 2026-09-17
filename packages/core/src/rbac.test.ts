@@ -51,5 +51,6 @@ describe("RBAC", () => {
     expect(rolesForPermission("finding:read")).toEqual(["owner", "admin", "analyst", "viewer"]);
     expect(rolesForPermission("finding:update")).toEqual(["owner", "admin", "analyst"]);
     expect(rolesForPermission("apikey:create")).toEqual(["owner", "admin"]);
+    expect(rolesForPermission("webhook:manage")).toEqual(["owner", "admin"]);
   });
 });

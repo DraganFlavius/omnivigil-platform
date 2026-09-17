@@ -29,3 +29,4 @@ export type { Remediation } from "./remediation.js";
 export type { WorkflowRun, WorkflowStageReport } from "./workflow.js";
 export type { AuditEvent } from "./audit.js";
 export type { NotificationChannel, Alert } from "./alert.js";
+export type { TenantDestination } from "./destination.js";

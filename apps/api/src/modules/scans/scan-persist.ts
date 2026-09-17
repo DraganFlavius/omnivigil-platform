@@ -1,6 +1,13 @@
-import { buildFindingAlert, type EngineDraft, type WorkflowOutput } from "@omnivigil/orchestrator";
+import {
+  buildFindingAlert,
+  redactWebhookFinding,
+  type EngineDraft,
+  type WebhookFinding,
+  type WorkflowOutput,
+} from "@omnivigil/orchestrator";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
+import { buildReportInput, renderOwnerReport } from "../reports/report-compile";
 import { upsertFindingDraft } from "./finding-ingest";
 
 export type PendingAlert = {
@@ -10,6 +17,13 @@ export type PendingAlert = {
   title: string;
   body: string;
   severity: EngineDraft["severity"];
+};
+
+export type PersistResult = {
+  alerts: PendingAlert[];
+  newFindings: WebhookFinding[];
+  regressedFindings: WebhookFinding[];
+  sarifReportId: string | null;
 };
 
 /**
@@ -23,13 +37,16 @@ export async function persistWorkflowOutput(
     scanId: string;
     projectId: string;
     projectName: string;
+    tenantName: string;
     actorUserId: string | null;
     output: WorkflowOutput;
   },
-): Promise<PendingAlert[]> {
-  const { tenantId, scanId, projectId, projectName, actorUserId, output } = args;
+): Promise<PersistResult> {
+  const { tenantId, scanId, projectId, projectName, tenantName, actorUserId, output } = args;
   return prisma.withTenant(tenantId, async (tx) => {
     const findingIdByDetector = new Map<string, string[]>();
+    const newFindings: WebhookFinding[] = [];
+    const regressedFindings: WebhookFinding[] = [];
     const edgesByDetector = new Map<string, Array<{ from: string; to: string; label?: string }>>();
     for (const path of output.attackPaths) {
       for (const detectorId of path.detectorIds) {
@@ -53,6 +70,17 @@ export async function persistWorkflowOutput(
         asset: assetRow ?? { id: draft.assetId, type: "unknown", chainId: null, address: null },
         attackPathEdges,
       });
+      const webhookFinding = redactWebhookFinding({
+        fingerprint: persisted.fingerprint,
+        detectorId: persisted.detectorId,
+        severity: persisted.severity,
+        confidence: persisted.confidence,
+        location: persisted.location,
+      });
+      if (persisted.action === "insert") newFindings.push(webhookFinding);
+      if (persisted.action === "regress" || persisted.action === "fp_regress") {
+        regressedFindings.push(webhookFinding);
+      }
       const list = findingIdByDetector.get(draft.detectorId) ?? [];
       list.push(persisted.id);
       findingIdByDetector.set(draft.detectorId, list);
@@ -88,6 +116,16 @@ export async function persistWorkflowOutput(
         createdBy: actorUserId,
         updatedBy: actorUserId,
       },
+    });
+    const sarifReportId = await ensureSarifReport(tx, {
+      tenantId,
+      projectId,
+      scanId,
+      tenantName,
+      projectName,
+      actorUserId,
+      findings: output.findings,
+      attackPaths: output.attackPaths,
     });
     await tx.scan.update({
       where: { id: scanId },
@@ -166,6 +204,51 @@ export async function persistWorkflowOutput(
         });
       }
     }
-    return pending;
+    return { alerts: pending, newFindings, regressedFindings, sarifReportId };
   });
+}
+
+export async function ensureSarifReport(
+  tx: Prisma.TransactionClient,
+  args: {
+    tenantId: string;
+    projectId: string;
+    scanId: string;
+    tenantName: string;
+    projectName: string;
+    actorUserId: string | null;
+    findings: WorkflowOutput["findings"];
+    attackPaths: WorkflowOutput["attackPaths"];
+  },
+): Promise<string> {
+  const existing = await tx.report.findFirst({
+    where: { tenantId: args.tenantId, scanId: args.scanId, format: "sarif", deletedAt: null },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+  const rendered = renderOwnerReport(
+    buildReportInput({
+      title: `OmniVigil SARIF — ${args.projectName}`,
+      tenantName: args.tenantName,
+      projectName: args.projectName,
+      findings: args.findings,
+      attackPaths: args.attackPaths,
+    }),
+    "sarif",
+  );
+  const row = await tx.report.create({
+    data: {
+      tenantId: args.tenantId,
+      projectId: args.projectId,
+      scanId: args.scanId,
+      title: rendered.title.slice(0, 240),
+      summary: rendered.summary,
+      status: "final",
+      format: "sarif",
+      body: rendered.body,
+      createdBy: args.actorUserId,
+      updatedBy: args.actorUserId,
+    },
+  });
+  return row.id;
 }

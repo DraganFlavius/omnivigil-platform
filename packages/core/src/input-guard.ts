@@ -40,7 +40,10 @@ export function isPrivateOrLocalHostname(hostname: string): boolean {
     host.endsWith(".local") ||
     host.endsWith(".internal") ||
     host.endsWith(".localhost") ||
+    host === "metadata" ||
+    host === "metadata.internal" ||
     host === "metadata.google.internal" ||
+    host === "metadata.aws.internal" ||
     host === "kubernetes.default.svc"
   ) {
     return true;
@@ -98,6 +101,18 @@ export function parseHttpUrl(value: string, opts: { httpsOnly?: boolean } = {}):
 export function assertPublicHttpUrl(value: string): string {
   const httpsOnly = process.env.NODE_ENV === "production";
   return parseHttpUrl(value, { httpsOnly }).toString();
+}
+
+/**
+ * Owner webhook destinations: HTTPS only, no private/link-local/metadata targets.
+ * Unlike assertPublicHttpUrl, private hosts are never allowed (including test/dev).
+ */
+export function assertOwnerWebhookUrl(value: string): string {
+  const parsed = parseHttpUrl(value, { httpsOnly: true });
+  if (isPrivateOrLocalHostname(parsed.hostname)) {
+    throw new AppError("validation_error", "url host is not a public address");
+  }
+  return parsed.toString();
 }
 
 export function assertRepositoryUrl(value: string): string {
