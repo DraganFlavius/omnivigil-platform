@@ -19,6 +19,11 @@ describe("decideFindingPersist", () => {
   it("reopens a remediated finding as a regression", () => {
     expect(decideFindingPersist({ status: "remediated" })).toBe("regress");
   });
+
+  it("does not auto-reopen accepted_risk or suppressed", () => {
+    expect(decideFindingPersist({ status: "accepted_risk" })).toBe("update");
+    expect(decideFindingPersist({ status: "suppressed" })).toBe("update");
+  });
 });
 
 describe("finding dedup identity", () => {

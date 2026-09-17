@@ -437,6 +437,15 @@ export const findingFeedbackSchema = z.object({
   note: z.string().trim().max(4000).optional(),
 });
 
+export const patchFindingStatusSchema = z.object({
+  status: z.enum(FINDING_STATUSES),
+  reason: z.string().trim().min(1).max(500).optional(),
+});
+
+export const ackFindingSchema = z.object({
+  note: z.string().trim().min(1).max(500).optional(),
+});
+
 export const createEvidencePackSchema = z.object({
   projectId: uuidSchema,
   scanId: uuidSchema.optional(),

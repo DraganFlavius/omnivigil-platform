@@ -73,6 +73,7 @@ enum FindingStatus {
   false_positive
   remediated
   accepted_risk
+  suppressed
 }
 
 enum RemediationStatus {
@@ -363,6 +364,11 @@ model Finding {
   consensusCount           Int           @default(1) @map("consensus_count")
   enginesAgreeing          String[]      @default([]) @map("engines_agreeing")
   status                   FindingStatus @default(open)
+  ackedAt                  DateTime?     @map("acked_at") @db.Timestamptz(6)
+  ackedBy                  String?       @map("acked_by") @db.Uuid
+  statusReason             String?       @map("status_reason") @db.VarChar(500)
+  statusChangedAt          DateTime?     @map("status_changed_at") @db.Timestamptz(6)
+  statusChangedBy          String?       @map("status_changed_by") @db.Uuid
   createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   createdBy                String?       @map("created_by") @db.Uuid

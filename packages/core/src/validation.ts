@@ -26,6 +26,11 @@ const findingInputSchema = z.object({
   evidence: z.record(z.unknown()),
   falsePositiveProbability: z.number().int().min(MIN_CONFIDENCE).max(MAX_CONFIDENCE),
   status: z.enum(FINDING_STATUSES),
+  ackedAt: z.date().nullable().optional(),
+  ackedBy: z.string().uuid().nullable().optional(),
+  statusReason: z.string().max(500).nullable().optional(),
+  statusChangedAt: z.date().nullable().optional(),
+  statusChangedBy: z.string().uuid().nullable().optional(),
   exploitability: z.number().int().min(1).max(10).optional(),
   impactScore: z.number().int().min(1).max(10).optional(),
   assetCriticality: z.number().int().min(1).max(10).optional(),
@@ -102,9 +107,19 @@ export function parseFinding(input: unknown): Finding {
     lastSeenScanId: parsed.data.lastSeenScanId ?? parsed.data.scanId,
     consensusCount: parsed.data.consensusCount ?? 1,
     enginesAgreeing: parsed.data.enginesAgreeing ?? [],
+    ackedAt: parsed.data.ackedAt ?? null,
+    ackedBy: parsed.data.ackedBy ?? null,
+    statusReason: parsed.data.statusReason ?? null,
+    statusChangedAt: parsed.data.statusChangedAt ?? null,
+    statusChangedBy: parsed.data.statusChangedBy ?? null,
   };
 }
 
 export function isTerminalFindingStatus(status: Finding["status"]): boolean {
-  return status === "remediated" || status === "accepted_risk" || status === "false_positive";
+  return (
+    status === "remediated" ||
+    status === "accepted_risk" ||
+    status === "false_positive" ||
+    status === "suppressed"
+  );
 }

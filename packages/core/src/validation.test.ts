@@ -181,5 +181,6 @@ describe("isTerminalFindingStatus", () => {
     expect(isTerminalFindingStatus("open")).toBe(false);
     expect(isTerminalFindingStatus("confirmed")).toBe(false);
     expect(isTerminalFindingStatus("remediated")).toBe(true);
+    expect(isTerminalFindingStatus("suppressed")).toBe(true);
   });
 });

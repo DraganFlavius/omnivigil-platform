@@ -15,6 +15,7 @@ describe("RBAC", () => {
   it("allows analysts to triage findings but not create scans or projects", () => {
     expect(hasPermission("analyst", "finding:update")).toBe(true);
     expect(hasPermission("analyst", "scan:create")).toBe(false);
+    expect(hasAnyRole("analyst", ["owner", "admin"])).toBe(false);
     expect(hasPermission("analyst", "scan:read")).toBe(true);
     expect(hasPermission("analyst", "project:create")).toBe(false);
   });

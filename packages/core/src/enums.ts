@@ -55,6 +55,7 @@ export const FINDING_STATUSES = [
   "false_positive",
   "remediated",
   "accepted_risk",
+  "suppressed",
 ] as const;
 export type FindingStatus = (typeof FINDING_STATUSES)[number];
 
@@ -116,6 +117,8 @@ export const AUDIT_ACTIONS = [
   "sso.login",
   "tenant.switch",
   "finding.regressed",
+  "finding.status_changed",
+  "finding.acked",
   "retention.purge",
   "secrets.rotate",
   "destination.dispatch",

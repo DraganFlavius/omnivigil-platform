@@ -61,6 +61,12 @@ export interface Finding extends AuditFields, TenantScoped {
   /** Integer 0–100. */
   falsePositiveProbability: number;
   status: FindingStatus;
+  ackedAt: Date | null;
+  ackedBy: string | null;
+  /** Last transition reason. Max 500 characters. */
+  statusReason: string | null;
+  statusChangedAt: Date | null;
+  statusChangedBy: string | null;
   /** Integer 1–10. Likelihood a competent attacker can use the weakness. */
   exploitability: number;
   /** Integer 1–10. Business/technical blast radius. */

@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query } from "@nestjs/common";
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
+  ackFindingSchema,
   findingFeedbackSchema,
   listFindingsQuerySchema,
+  patchFindingStatusSchema,
   type AuthenticatedPrincipal,
 } from "@omnivigil/core";
 import { Auth } from "../../common/auth.decorator";
@@ -52,6 +54,45 @@ export class FindingsController {
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
   ) {
     return this.findings.listFeedback(user, id);
+  }
+
+  @Patch(":id")
+  @Auth("finding:update")
+  @Roles("owner", "admin", "analyst")
+  @ApiOperation({
+    summary: "Dispose or reopen a finding. Reason required when leaving open or returning to open.",
+  })
+  patchStatus(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body(new ZodPipe(patchFindingStatusSchema)) body: unknown,
+  ) {
+    return this.findings.patchStatus(user, id, body);
+  }
+
+  @Post(":id/ack")
+  @Roles("owner", "admin")
+  @Auth("finding:update")
+  @ApiOperation({ summary: "Owner or admin acknowledges a finding. Does not change status." })
+  ack(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body(new ZodPipe(ackFindingSchema)) body: unknown,
+  ) {
+    return this.findings.ack(user, id, body);
+  }
+
+  @Get(":id/events")
+  @Auth("finding:read")
+  @Roles("owner", "admin", "analyst", "viewer")
+  @ApiOperation({
+    summary: "Append-only status, ack, and regression audit rows for a finding. Newest first.",
+  })
+  events(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.findings.listEvents(user, id);
   }
 
   @Get(":id")
