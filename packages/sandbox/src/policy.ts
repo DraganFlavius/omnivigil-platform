@@ -101,7 +101,41 @@ export function buildPolicy(overrides: Partial<SandboxLimits> & { cwd?: string }
   };
 }
 
-const SECRET_ENV = /^(OMNIVIGIL_JWT|OMNIVIGIL_API_KEY|DATABASE_URL|AWS_|VAULT_|TOKEN|SECRET|PASSWORD|PRIVATE)/i;
+const SECRET_ENV =
+  /^(OMNIVIGIL_JWT|OMNIVIGIL_API_KEY|OMNIVIGIL_EVIDENCE|OMNIVIGIL_AI_API|DATABASE_URL|REDIS_URL|AWS_|VAULT_|TOKEN|SECRET|PASSWORD|PRIVATE|PEPPER)/i;
+
+const ENGINE_CHILD_ALLOW = new Set([
+  "PATH",
+  "PATHEXT",
+  "LANG",
+  "LC_ALL",
+  "NODE_ENV",
+  "NO_COLOR",
+  "PYTHONDONTWRITEBYTECODE",
+  "SYSTEMROOT",
+  "WINDIR",
+  "COMSPEC",
+  "PROCESSOR_ARCHITECTURE",
+  "NUMBER_OF_PROCESSORS",
+  "OMNIVIGIL_TOOL_PATH",
+]);
+
+export function isDeniedChildEnvKey(key: string): boolean {
+  const upper = key.toUpperCase();
+  if (upper === "DATABASE_URL" || upper === "REDIS_URL") return true;
+  if (SECRET_ENV.test(key) || SECRET_ENV.test(upper)) return true;
+  if (
+    upper.includes("SECRET") ||
+    upper.includes("PEPPER") ||
+    upper.includes("HMAC") ||
+    upper.includes("PASSWORD") ||
+    upper.includes("JWT") ||
+    upper.includes("API_KEY")
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export function isolatedEnv(): NodeJS.ProcessEnv {
   const path = process.env.OMNIVIGIL_TOOL_PATH ?? process.env.PATH ?? "";
@@ -115,10 +149,40 @@ export function isolatedEnv(): NodeJS.ProcessEnv {
     PYTHONDONTWRITEBYTECODE: "1",
   };
   for (const [key, value] of Object.entries(process.env)) {
-    if (SECRET_ENV.test(key)) continue;
+    if (isDeniedChildEnvKey(key)) continue;
     if (key.startsWith("OMNIVIGIL_SKIP") || key.startsWith("OMNIVIGIL_SANDBOX")) {
       env[key] = value;
     }
   }
+  return env;
+}
+
+/** Allowlist env for the analysis engine child. No Prisma, JWT, pepper, or destination keys. */
+export function engineChildEnv(jobDir?: string): NodeJS.ProcessEnv {
+  const home = jobDir ?? sandboxWorkRoot();
+  const env: NodeJS.ProcessEnv = {
+    LANG: "C",
+    LC_ALL: "C",
+    HOME: home,
+    TMPDIR: home,
+    TEMP: home,
+    TMP: home,
+    NO_COLOR: "1",
+    PYTHONDONTWRITEBYTECODE: "1",
+  };
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    if (isDeniedChildEnvKey(key)) continue;
+    const upper = key.toUpperCase();
+    if (ENGINE_CHILD_ALLOW.has(upper) || key.startsWith("OMNIVIGIL_SKIP") || key.startsWith("OMNIVIGIL_SANDBOX")) {
+      env[key] = value;
+    }
+  }
+  env.PATH = process.env.OMNIVIGIL_TOOL_PATH ?? process.env.PATH ?? process.env.Path ?? "";
+  delete env.DATABASE_URL;
+  delete env.OMNIVIGIL_JWT_SECRET;
+  delete env.OMNIVIGIL_API_KEY_PEPPER;
+  delete env.OMNIVIGIL_EVIDENCE_HMAC_KEY;
+  delete env.OMNIVIGIL_AI_API_KEY;
   return env;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "@omnivigil/core";
 import { isAllowedAnalyzer } from "./allowlist.js";
-import { assertAnalyzerCommand, assertSafeArg, isolatedEnv } from "./policy.js";
+import { assertAnalyzerCommand, assertSafeArg, engineChildEnv, isolatedEnv } from "./policy.js";
 import { runSandboxed } from "./executor.js";
 
 describe("sandbox allowlist", () => {
@@ -23,10 +23,25 @@ describe("sandbox allowlist", () => {
   it("strips secrets from the isolated environment", () => {
     process.env.OMNIVIGIL_JWT_SECRET = "must-not-leak";
     process.env.DATABASE_URL = "postgresql://x";
+    process.env.OMNIVIGIL_API_KEY_PEPPER = "pepper-must-not-leak-value";
     const env = isolatedEnv();
     expect(env.OMNIVIGIL_JWT_SECRET).toBeUndefined();
     expect(env.DATABASE_URL).toBeUndefined();
+    expect(env.OMNIVIGIL_API_KEY_PEPPER).toBeUndefined();
     expect(env.PATH).toBeDefined();
+  });
+
+  it("engine child env allowlist excludes DATABASE_URL and JWT secret keys", () => {
+    process.env.OMNIVIGIL_JWT_SECRET = "must-not-leak";
+    process.env.DATABASE_URL = "postgresql://x";
+    process.env.OMNIVIGIL_API_KEY_PEPPER = "pepper-must-not-leak-value";
+    process.env.OMNIVIGIL_EVIDENCE_HMAC_KEY = "hmac-must-not-leak-value-32b";
+    const env = engineChildEnv("/tmp/job");
+    expect(env.DATABASE_URL).toBeUndefined();
+    expect(env.OMNIVIGIL_JWT_SECRET).toBeUndefined();
+    expect(env.OMNIVIGIL_API_KEY_PEPPER).toBeUndefined();
+    expect(env.OMNIVIGIL_EVIDENCE_HMAC_KEY).toBeUndefined();
+    expect(Object.keys(env).some((key) => /jwt|secret|pepper|database/i.test(key))).toBe(false);
   });
 
   it("returns not-installed for a missing allowlisted analyzer without throwing", async () => {

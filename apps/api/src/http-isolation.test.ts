@@ -30,7 +30,7 @@ describe("HTTP process isolation", () => {
     const offenders: string[] = [];
     for (const file of files) {
       const text = readFileSync(file, "utf8");
-      if (engines.test(text)) offenders.push(file.replace(srcRoot, "src"));
+      if (engines.test(text) || text.includes("engine-child")) offenders.push(file.replace(srcRoot, "src"));
     }
     expect(offenders).toEqual([]);
   });

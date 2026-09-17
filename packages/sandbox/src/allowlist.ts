@@ -1,4 +1,6 @@
-/** Analyzer / decompiler binaries that may run inside the sandbox. Never a shell, curl, or network client. */
+/** Analyzer / decompiler binaries that may run inside the sandbox. Never a shell, curl, or network client.
+ *  The analysis engine child is spawned as `process.execPath engine-child.js`, not via this list.
+ */
 export const ALLOWED_ANALYZERS = [
   "slither",
   "aderyn",

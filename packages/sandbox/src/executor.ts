@@ -1,7 +1,16 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { AppError } from "@omnivigil/core";
-import { assertAnalyzerCommand, assertSafeArg, buildPolicy, isolatedEnv, type SandboxPolicy } from "./policy.js";
+import { basename, resolve } from "node:path";
+import {
+  assertAnalyzerCommand,
+  assertSafeArg,
+  assertSafeCwd,
+  buildPolicy,
+  engineChildEnv,
+  isolatedEnv,
+  type SandboxPolicy,
+} from "./policy.js";
 
 export interface SandboxRunOptions {
   timeoutMs?: number;
@@ -64,6 +73,7 @@ function spawnOnce(
   policy: SandboxPolicy,
   cwd: string,
   stdin?: string,
+  envOverride?: NodeJS.ProcessEnv,
 ): Promise<Omit<SandboxResult, "runtime">> {
   return new Promise((resolve) => {
     let settled = false;
@@ -77,7 +87,7 @@ function spawnOnce(
         cwd,
         windowsHide: true,
         stdio: [stdin != null ? "pipe" : "ignore", "pipe", "pipe"],
-        env: isolatedEnv(),
+        env: envOverride ?? isolatedEnv(),
         shell: false,
       });
       if (stdin != null) {
@@ -157,4 +167,39 @@ export async function runSandboxed(
   }
   const fallback = await spawnOnce(analyzer, args, policy, policy.workdir, opts.stdin);
   return { ...fallback, runtime: "process", detail: fallback.detail ?? `${policy.runtime}-unavailable-process-fallback` };
+}
+
+export function assertEngineChildScript(scriptPath: string): string {
+  const resolved = resolve(scriptPath);
+  const base = basename(resolved).toLowerCase();
+  if (base !== "engine-child.js") {
+    throw new AppError("forbidden", "only engine-child.js may be spawned as the analysis child");
+  }
+  assertSafeArg(resolved);
+  return resolved;
+}
+
+/**
+ * Spawn `process.execPath engine-child.js <job>` with a secret-stripped env.
+ * Findings are read from the job output file by the parent — never from stderr.
+ */
+export async function runEngineChildNode(
+  scriptPath: string,
+  jobPath: string,
+  opts: SandboxRunOptions = {},
+): Promise<SandboxResult> {
+  const script = assertEngineChildScript(scriptPath);
+  assertSafeArg(jobPath);
+  const policy = buildPolicy(opts);
+  mkdirSync(policy.workdir, { recursive: true });
+  const cwd = assertSafeCwd(opts.cwd ?? policy.workdir);
+  const result = await spawnOnce(
+    process.execPath,
+    [script, jobPath],
+    policy,
+    cwd,
+    undefined,
+    engineChildEnv(cwd),
+  );
+  return { ...result, runtime: "process" };
 }

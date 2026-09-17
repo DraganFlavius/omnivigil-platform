@@ -1,41 +1,17 @@
 ﻿import { Injectable, Logger } from "@nestjs/common";
 import {
   AppError,
-  apiAssetConfigSchema,
   contractAssetConfigSchema,
-  infrastructureAssetConfigSchema,
-  repositoryAssetConfigSchema,
   rpcUrlForChain,
-  webAppAssetConfigSchema,
   type Asset,
 } from "@omnivigil/core";
-import {
-  BlockchainEngine,
-  inputFromContractConfig,
-  type EngineFindingDraft as ChainDraft,
-  type EngineAttackPath as ChainPath,
-} from "@omnivigil/blockchain-engine";
-import {
-  TraditionalEngine,
-  inputFromApi,
-  inputFromInfrastructure,
-  inputFromRepository,
-  inputFromWebApp,
-  type EngineFindingDraft as TraditionalDraft,
-  type EngineAttackPath as TraditionalPath,
-} from "@omnivigil/traditional-engine";
-import {
-  deliverAlert,
-  runWorkflow,
-  type EngineDraft,
-  type EngineJobResult,
-  type EnginePathDraft,
-} from "@omnivigil/orchestrator";
+import { runWorkflow, deliverAlert, type EngineDraft, type EngineJobResult } from "@omnivigil/orchestrator";
 import { aggregatePriors } from "@omnivigil/feedback";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import { DestinationDispatchService } from "../destinations/destination-dispatch.service";
 import { persistWorkflowOutput } from "./scan-persist";
+import { runAssetInEngineChild } from "./engine-child-run";
 import {
   SCAN_HEARTBEAT_MS,
   SCAN_LEASE_MS,
@@ -80,37 +56,6 @@ function asAssets(rows: Array<{ config: Prisma.JsonValue } & Record<string, unkn
   return rows.map((row) => ({ ...row, config: row.config }) as unknown as Asset);
 }
 
-function toDraft(finding: ChainDraft | TraditionalDraft): EngineDraft {
-  return {
-    detectorId: finding.detectorId,
-    title: finding.title,
-    description: finding.description,
-    severity: finding.severity,
-    confidence: finding.confidence,
-    cweIds: finding.cweIds,
-    swcIds: finding.swcIds,
-    owaspCategories: finding.owaspCategories,
-    location: finding.location,
-    impact: finding.impact,
-    recommendation: finding.recommendation,
-    references: finding.references,
-    evidence: { ...finding.evidence, detectorId: finding.detectorId },
-    falsePositiveProbability: finding.falsePositiveProbability,
-    engines: finding.engines,
-  };
-}
-
-function toPath(path: ChainPath | TraditionalPath): EnginePathDraft {
-  return {
-    title: path.title,
-    description: path.description,
-    severity: path.severity,
-    detectorIds: path.detectorIds,
-    nodes: path.nodes,
-    edges: path.edges,
-  };
-}
-
 @Injectable()
 export class ScanRunnerService {
   private readonly log = new Logger(ScanRunnerService.name);
@@ -118,8 +63,6 @@ export class ScanRunnerService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly blockchain: BlockchainEngine,
-    private readonly traditional: TraditionalEngine,
     private readonly destinations: DestinationDispatchService,
   ) {}
 
@@ -233,8 +176,8 @@ export class ScanRunnerService {
         assets,
         workerConcurrency: Number(process.env.OMNIVIGIL_WORKER_CONCURRENCY ?? 4),
         detectorPriors: priors,
-        scanBlockchain: (asset) => this.runBlockchain(asset),
-        scanTraditional: (asset) => this.runTraditional(asset, related),
+        scanBlockchain: (asset) => this.runBlockchain(tenantId, scanId, asset),
+        scanTraditional: (asset) => this.runTraditional(tenantId, scanId, asset, related),
       });
 
       const persisted = await persistWorkflowOutput(this.prisma, {
@@ -330,18 +273,20 @@ export class ScanRunnerService {
     );
   }
 
-  private async runBlockchain(asset: Asset): Promise<EngineJobResult> {
+  private async runBlockchain(
+    tenantId: string,
+    scanId: string,
+    asset: Asset,
+  ): Promise<EngineJobResult> {
     const parsed = contractAssetConfigSchema.safeParse(asset.config);
     if (!parsed.success) {
       throw new AppError("validation_error", `invalid contract config for asset ${asset.id}`);
     }
-    const input = inputFromContractConfig(asset.name, parsed.data, {
-      rpcUrl: rpcUrlForChain(parsed.data.chainId, process.env.OMNIVIGIL_RPC_ALLOWLIST),
-    });
+    const rpcUrl = rpcUrlForChain(parsed.data.chainId, process.env.OMNIVIGIL_RPC_ALLOWLIST);
     if (
-      (!input.sources || input.sources.length === 0) &&
-      !input.bytecode &&
-      !input.rpcUrl &&
+      (!parsed.data.sources || Object.keys(parsed.data.sources).length === 0) &&
+      !parsed.data.bytecode &&
+      !rpcUrl &&
       !parsed.data.sourceLocator
     ) {
       throw new AppError(
@@ -349,52 +294,29 @@ export class ScanRunnerService {
         "contract asset needs sources, bytecode, or rpcUrl for a blockchain scan",
       );
     }
-    const result = await this.blockchain.scan(input);
-    return {
+    return runAssetInEngineChild({
+      tenantId,
+      scanId,
       engine: "blockchain",
       asset,
-      findings: result.findings.map(toDraft),
-      attackPaths: result.attackPaths.map(toPath),
-    };
+      rpcUrl: rpcUrl ?? null,
+    });
   }
 
   private async runTraditional(
+    tenantId: string,
+    scanId: string,
     asset: Asset,
     related: Awaited<ReturnType<ScanRunnerService["loadCrossDomain"]>>,
   ): Promise<EngineJobResult> {
-    const result = await this.traditional.scan({ ...this.toTraditionalInput(asset), ...related });
-    return {
+    return runAssetInEngineChild({
+      tenantId,
+      scanId,
       engine: "traditional",
       asset,
-      findings: result.findings.map(toDraft),
-      attackPaths: result.attackPaths.map(toPath),
-    };
-  }
-
-  private toTraditionalInput(asset: Asset) {
-    if (asset.type === "web_app") {
-      const parsed = webAppAssetConfigSchema.safeParse(asset.config);
-      if (!parsed.success) throw new AppError("validation_error", `invalid web_app config for asset ${asset.id}`);
-      return inputFromWebApp(asset.name, parsed.data);
-    }
-    if (asset.type === "api") {
-      const parsed = apiAssetConfigSchema.safeParse(asset.config);
-      if (!parsed.success) throw new AppError("validation_error", `invalid api config for asset ${asset.id}`);
-      return inputFromApi(asset.name, parsed.data);
-    }
-    if (asset.type === "repository") {
-      const parsed = repositoryAssetConfigSchema.safeParse(asset.config);
-      if (!parsed.success) throw new AppError("validation_error", `invalid repository config for asset ${asset.id}`);
-      return inputFromRepository(asset.name, parsed.data);
-    }
-    if (asset.type === "infrastructure") {
-      const parsed = infrastructureAssetConfigSchema.safeParse(asset.config);
-      if (!parsed.success) {
-        throw new AppError("validation_error", `invalid infrastructure config for asset ${asset.id}`);
-      }
-      return inputFromInfrastructure(asset.name, parsed.data);
-    }
-    throw new AppError("validation_error", "unsupported asset type for traditional engine");
+      relatedContracts: related.relatedContracts,
+      relatedBlockchainFindings: related.relatedBlockchainFindings,
+    });
   }
 
   private async loadCrossDomain(tenantId: string, projectId: string) {
