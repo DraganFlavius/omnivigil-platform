@@ -5,6 +5,8 @@ export type SolidityParserId = "solc-ast" | "regex-fallback";
 export interface ExternalCallFact {
   kind: "call" | "delegatecall" | "staticcall" | "highlevel";
   name?: string;
+  /** Identifier of the callee object for low-level calls (`target.delegatecall`). */
+  baseName?: string;
   srcStart: number;
   srcEnd: number;
   line: number;
@@ -21,6 +23,10 @@ export interface ResolvedModifier {
   name: string;
   args: string[];
   hasNonReentrantSemantics: boolean;
+  /** Proven msg.sender/owner (or role) gate in the modifier body. Name alone is not proof on solc-ast. */
+  hasAuthSemantics: boolean;
+  /** Proven initialized/_initialized write or _disableInitializers in the modifier body. */
+  hasInitializerSemantics: boolean;
 }
 
 export interface ParsedParameter {
@@ -56,6 +62,8 @@ export interface ParsedFunction {
   /** Set when solc AST contains Yul/assembly that was not lowered to call/write facts. */
   hasUninterpretedAssembly?: boolean;
   inheritedFrom?: string;
+  /** solc-ast: tx.origin compared to owner/admin/msg.sender in this body (not a comment). */
+  usesTxOriginAuth?: boolean;
 }
 
 export interface ParsedContract {

@@ -155,6 +155,23 @@ function identifierName(node: SolcAstNode | null): string | undefined {
   return identifierName(base);
 }
 
+function identifierFromExpr(node: SolcAstNode | null): string | undefined {
+  const cur = unwrapCallee(node);
+  if (!cur) return undefined;
+  if (cur.nodeType === "Identifier" && typeof cur.name === "string") return cur.name;
+  if (cur.nodeType === "MemberAccess") {
+    const member = String(cur.memberName ?? "");
+    if (member) return member;
+    return identifierFromExpr(asNode(cur.expression));
+  }
+  if (cur.nodeType === "FunctionCall") {
+    const args = Array.isArray(cur.arguments) ? cur.arguments : [];
+    const first = asNode(args[0]);
+    if (first) return identifierFromExpr(first);
+  }
+  return identifierName(cur);
+}
+
 function classifyCall(node: SolcAstNode): Omit<ExternalCallFact, "srcStart" | "srcEnd" | "line"> | null {
   if (node.nodeType !== "FunctionCall") return null;
   const kind = String(node.kind ?? "functionCall");
@@ -169,10 +186,14 @@ function classifyCall(node: SolcAstNode): Omit<ExternalCallFact, "srcStart" | "s
   if (callee.nodeType === "MemberAccess") {
     const member = String(callee.memberName ?? "");
     if (CALL_MEMBERS.has(member)) {
-      return { kind: member as "call" | "delegatecall" | "staticcall", name: member };
+      return {
+        kind: member as "call" | "delegatecall" | "staticcall",
+        name: member,
+        baseName: identifierFromExpr(asNode(callee.expression)),
+      };
     }
     if (VALUE_SEND_MEMBERS.has(member)) {
-      return { kind: "call", name: member };
+      return { kind: "call", name: member, baseName: identifierFromExpr(asNode(callee.expression)) };
     }
     if (SKIP_MEMBERS.has(member)) return null;
     return { kind: "highlevel", name: member };
@@ -300,6 +321,66 @@ const LOCK_STATE_NAMES = new Set([
   "_entered",
 ]);
 
+const INIT_LOCK_NAMES = new Set(["initialized", "_initialized", "_initializing", "initializing"]);
+const OWNER_IDS = new Set(["owner", "_owner", "admin", "_admin"]);
+
+interface ComparisonFlags {
+  senderOwner: boolean;
+  txOriginAuth: boolean;
+}
+
+interface ModifierProof {
+  hasNonReentrantSemantics: boolean;
+  hasAuthSemantics: boolean;
+  hasInitializerSemantics: boolean;
+}
+
+function isMember(node: SolcAstNode | null, objectName: string, member: string): boolean {
+  if (!node || node.nodeType !== "MemberAccess") return false;
+  if (String(node.memberName ?? "") !== member) return false;
+  const obj = asNode(node.expression);
+  return obj?.nodeType === "Identifier" && String(obj.name ?? "") === objectName;
+}
+
+function isNamed(node: SolcAstNode | null, names: Set<string>): boolean {
+  return Boolean(node && node.nodeType === "Identifier" && names.has(String(node.name ?? "")));
+}
+
+function binarySides(node: SolcAstNode): { op: string; left: SolcAstNode; right: SolcAstNode } | null {
+  if (node.nodeType !== "BinaryOperation" && node.nodeType !== "BinaryExpression") return null;
+  const left = asNode(node.leftExpression) ?? asNode(node.left);
+  const right = asNode(node.rightExpression) ?? asNode(node.right);
+  if (!left || !right) return null;
+  return { op: String(node.operator ?? ""), left, right };
+}
+
+function walkComparisons(node: SolcAstNode, acc: ComparisonFlags): void {
+  const sides = binarySides(node);
+  if (sides && (sides.op === "==" || sides.op === "!=")) {
+    const sender = (n: SolcAstNode) => isMember(n, "msg", "sender");
+    const origin = (n: SolcAstNode) => isMember(n, "tx", "origin");
+    const owner = (n: SolcAstNode) => isNamed(n, OWNER_IDS);
+    const gate = (n: SolcAstNode) => owner(n) || sender(n);
+    if ((sender(sides.left) && owner(sides.right)) || (sender(sides.right) && owner(sides.left))) {
+      acc.senderOwner = true;
+    }
+    if ((origin(sides.left) && gate(sides.right)) || (origin(sides.right) && gate(sides.left))) {
+      acc.txOriginAuth = true;
+    }
+  }
+  for (const child of childNodes(node)) walkComparisons(child, acc);
+}
+
+function nodeCallsDisableInitializers(node: SolcAstNode): boolean {
+  if (node.nodeType === "FunctionCall") {
+    const callee = unwrapCallee(asNode(node.expression));
+    if (callee?.nodeType === "Identifier" && String(callee.name ?? "") === "_disableInitializers") {
+      return true;
+    }
+  }
+  return childNodes(node).some(nodeCallsDisableInitializers);
+}
+
 /** Name is not a guard. Require a storage write to a lock/status variable in the modifier body. */
 function modifierProvenGuard(mod: SolcAstNode, source: string, state: Set<string>): boolean {
   const body = asNode(mod.body);
@@ -310,6 +391,26 @@ function modifierProvenGuard(mod: SolcAstNode, source: string, state: Set<string
   if (facts.writes.some((w) => LOCK_STATE_NAMES.has(w.name))) return true;
   const text = sliceBody(source, body);
   return /(_status|_locked|_reentrancyGuard|_guard|locked|reentrancyStatus)\s*=/.test(text);
+}
+
+function modifierProvenAuth(mod: SolcAstNode): boolean {
+  const body = asNode(mod.body);
+  if (!body) return false;
+  const flags: ComparisonFlags = { senderOwner: false, txOriginAuth: false };
+  walkComparisons(body, flags);
+  return flags.senderOwner;
+}
+
+function modifierProvenInitializer(mod: SolcAstNode, source: string, state: Set<string>): boolean {
+  const body = asNode(mod.body);
+  if (!body) return false;
+  if (nodeCallsDisableInitializers(body)) return true;
+  const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false };
+  const names = new Set([...state, ...INIT_LOCK_NAMES]);
+  walkFacts(body, source, names, facts);
+  if (facts.writes.some((w) => INIT_LOCK_NAMES.has(w.name))) return true;
+  const text = sliceBody(source, body);
+  return /(_initialized|initialized|_initializing)\s*=/.test(text) || /_disableInitializers/.test(text);
 }
 
 function linearizedContractIds(node: SolcAstNode): number[] {
@@ -324,8 +425,8 @@ function collectModifierSemantics(
   contractNode: SolcAstNode,
   source: string,
   idIndex: Map<number, SolcAstNode>,
-): Map<string, boolean> {
-  const map = new Map<string, boolean>();
+): Map<string, ModifierProof> {
+  const map = new Map<string, ModifierProof>();
   for (const id of linearizedContractIds(contractNode)) {
     const base = idIndex.get(id);
     if (!base || base.nodeType !== "ContractDefinition") continue;
@@ -342,7 +443,11 @@ function collectModifierSemantics(
       if (!member || member.nodeType !== "ModifierDefinition") continue;
       const name = String(member.name ?? "");
       if (!name || map.has(name)) continue;
-      map.set(name, modifierProvenGuard(member, source, state));
+      map.set(name, {
+        hasNonReentrantSemantics: modifierProvenGuard(member, source, state),
+        hasAuthSemantics: modifierProvenAuth(member),
+        hasInitializerSemantics: modifierProvenInitializer(member, source, state),
+      });
     }
   }
   return map;
@@ -353,7 +458,7 @@ function parseFunctionLike(
   source: string,
   filePath: string,
   state: Set<string>,
-  modifierSemantics: Map<string, boolean>,
+  modifierSemantics: Map<string, ModifierProof>,
 ): ParsedFunction {
   const span = parseSrc(typeof node.src === "string" ? node.src : undefined);
   const start = span?.start ?? 0;
@@ -363,6 +468,8 @@ function parseFunctionLike(
   const stateNames = new Set(state);
   const facts = { calls: [] as ExternalCallFact[], writes: [] as StorageWriteFact[], assembly: false };
   if (bodyNode) walkFacts(bodyNode, source, stateNames, facts);
+  const comparisons: ComparisonFlags = { senderOwner: false, txOriginAuth: false };
+  if (bodyNode) walkComparisons(bodyNode, comparisons);
   const invocations = Array.isArray(node.modifiers) ? node.modifiers : [];
   const modifiersResolved: ResolvedModifier[] = invocations
     .map((inv) => asNode(inv))
@@ -370,11 +477,13 @@ function parseFunctionLike(
     .map((inv) => {
       const name = modifierName(inv);
       const args = modifierArgs(inv);
-      const fromDef = modifierSemantics.get(name) ?? false;
+      const fromDef = modifierSemantics.get(name);
       return {
         name,
         args,
-        hasNonReentrantSemantics: fromDef,
+        hasNonReentrantSemantics: fromDef?.hasNonReentrantSemantics ?? false,
+        hasAuthSemantics: fromDef?.hasAuthSemantics ?? false,
+        hasInitializerSemantics: fromDef?.hasInitializerSemantics ?? false,
       };
     });
   const kind = node.nodeType === "ModifierDefinition" ? "modifier" : functionKind(node);
@@ -397,6 +506,7 @@ function parseFunctionLike(
     storageWrites: facts.writes,
     modifiersResolved,
     hasUninterpretedAssembly: facts.assembly,
+    usesTxOriginAuth: comparisons.txOriginAuth,
   };
 }
 

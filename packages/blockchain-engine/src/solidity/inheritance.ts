@@ -1,10 +1,21 @@
 import type { ParsedContract, ParsedFunction, ResolvedModifier } from "./ir.js";
 
 const REENTRANT_NAME = /nonreentrant|noreentr|reentrancyguard|^lock$/i;
+const AUTH_NAME =
+  /^(onlyOwner|onlyRole|onlyAdmin|onlyMinter|onlyGovernance|onlyGovernor|onlyGuardian|onlyOperator|onlyController|onlyVault|onlyKeeper|onlyOwnerOrAdmin|restricted|auth|authorised|authorized|requiresAuth)$/i;
+const INITIALIZER_NAME = /^(initializer|reinitializer|onlyInitializing)$/i;
 
 export function modifierHasNonReentrantSemantics(name: string, args: string[] = []): boolean {
   void args;
   return REENTRANT_NAME.test(name);
+}
+
+export function modifierHasAuthSemanticsByName(name: string): boolean {
+  return AUTH_NAME.test(name);
+}
+
+export function modifierHasInitializerSemanticsByName(name: string): boolean {
+  return INITIALIZER_NAME.test(name);
 }
 
 export function resolveModifiers(names: string[]): ResolvedModifier[] {
@@ -12,6 +23,8 @@ export function resolveModifiers(names: string[]): ResolvedModifier[] {
     name,
     args: [],
     hasNonReentrantSemantics: modifierHasNonReentrantSemantics(name),
+    hasAuthSemantics: modifierHasAuthSemanticsByName(name),
+    hasInitializerSemantics: modifierHasInitializerSemanticsByName(name),
   }));
 }
 

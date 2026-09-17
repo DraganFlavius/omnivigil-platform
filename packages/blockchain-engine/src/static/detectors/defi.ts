@@ -4,11 +4,13 @@ import type { AnalysisContext, EngineFindingDraft } from "../../types.js";
 import {
   hasAuth,
   hasFreshnessCheck,
+  hasProvenInitializerLock,
   isExternallyCallable,
   isViewLike,
   usesBalanceOfThis,
   usesSpotPrice,
 } from "../helpers.js";
+import { reachableFunctions } from "../../solidity/inheritance.js";
 
 const FLASH_CALLBACKS = new Set([
   "uniswapV2Call",
@@ -144,23 +146,18 @@ export function detectDeFi(ctx: AnalysisContext): EngineFindingDraft[] {
       }
     }
 
-    const initialize = contract.functions.find((fn) => fn.name === "initialize");
-    if (
-      initialize &&
-      isExternallyCallable(initialize) &&
-      !initialize.modifiers.some((m) =>
-        ["initializer", "reinitializer", "onlyInitializing"].includes(m),
-      ) &&
-      !/_disableInitializers|initializer/.test(initialize.maskedBody)
-    ) {
+    const initialize = reachableFunctions(contract).find(
+      (fn) => fn.name === "initialize" || fn.name === "init",
+    );
+    if (initialize && isExternallyCallable(initialize) && !hasProvenInitializerLock(initialize, contract)) {
       findings.push(
         makeFinding({
           detectorId: "upgradeability-uninitialized",
           location: sourceLoc(contract.filePath, initialize.startLine, initialize.endLine),
-          functionName: "initialize",
+          functionName: initialize.name,
           snippet: snippet(contract.source, initialize.startLine, initialize.endLine),
-          evidence: { contract: contract.name },
-          description: `${contract.name}.initialize is externally callable without OpenZeppelin initializer protection. Anyone may take over implementation or proxy admin storage.`,
+          evidence: { contract: contract.name, parser: contract.parser },
+          description: `${contract.name}.${initialize.name} is externally callable without a proven initializer lock (initialized write or disableInitializers). Anyone may take over implementation or proxy admin storage.`,
           recommendation:
             "Use Initializable, call _disableInitializers() in the implementation constructor, and restrict upgradeTo to a timelocked owner.",
         }),
@@ -173,20 +170,21 @@ export function detectDeFi(ctx: AnalysisContext): EngineFindingDraft[] {
         makeFinding({
           detectorId: "upgradeability-uninitialized",
           location: sourceLoc(contract.filePath, contract.startLine, contract.startLine + 3),
-          evidence: { contract: contract.name, pattern: "uups-missing-disable" },
+          evidence: { contract: contract.name, parser: contract.parser, pattern: "uups-missing-disable" },
           description: `${contract.name} inherits UUPS but never disables initializers on the implementation. The logic contract can be initialized and selfdestructed.`,
         }),
       );
     }
 
-    const upgrade = contract.functions.find((fn) => /upgradeTo/.test(fn.name));
-    if (upgrade && isExternallyCallable(upgrade) && !hasAuth(upgrade)) {
+    const upgrade = reachableFunctions(contract).find((fn) => /upgradeTo/.test(fn.name));
+    if (upgrade && isExternallyCallable(upgrade) && !hasAuth(upgrade, contract)) {
       findings.push(
         makeFinding({
           detectorId: "upgradeability-uninitialized",
           location: sourceLoc(contract.filePath, upgrade.startLine, upgrade.endLine),
           functionName: upgrade.name,
           title: "Unauthorized upgradeTo",
+          evidence: { contract: contract.name, parser: contract.parser },
           description: `${contract.name}.${upgrade.name} can replace implementation without authorization.`,
         }),
       );

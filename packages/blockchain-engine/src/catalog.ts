@@ -94,7 +94,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     summary:
       "A state-changing function that mints, upgrades, sets owner, or moves funds is public/external without an authorization modifier or msg.sender check.",
     limitations:
-      "Uses a privileged-name and privileged-sink list (mint, pause, upgrade, tax, blacklist) rather than only owner-assignment patterns.",
+      "solc AST: onlyOwner name is not proof without a msg.sender/owner compare in the modifier or body. Regex fallback uses modifier names and is capped at 75.",
   },
   {
     id: "tx-origin-auth",
@@ -107,7 +107,8 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 88,
     references: [swc("115"), cwe("284")],
     summary: "Authorization compares tx.origin, which is spoofable via phishing contracts.",
-    limitations: "Flags tx.origin even when mixed with msg.sender, which some linters ignore.",
+    limitations:
+      "solc AST flags tx.origin only when compared as an authorization gate (owner/sender), not a comment. Regex fallback is capped at 75.",
   },
   {
     id: "oracle-manipulation",
@@ -181,7 +182,7 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     summary:
       "initialize() is externally callable without initializer protection, or the implementation never disables initializers.",
     limitations:
-      "Checks UUPS/transparent patterns, _disableInitializers, and upgradeTo authorization together.",
+      "solc AST requires an initialized/_initialized write or _disableInitializers; an initializer modifier name is not proof. Regex fallback is capped at 75.",
   },
   {
     id: "proxy-storage-collision",
@@ -239,7 +240,8 @@ export const DETECTOR_CATALOG: readonly DetectorCatalogEntry[] = [
     defaultConfidence: 84,
     references: [swc("112"), cwe("829")],
     summary: "delegatecall target is a parameter or storage slot writable by an untrusted caller.",
-    limitations: "Correlates delegatecall with missing access control on the same function.",
+    limitations:
+      "solc AST: untrusted if the delegatecall target is a parameter or storage written by an unguarded caller; immutable constructor-set targets are not flagged. No taint. Regex fallback is capped at 75.",
   },
   {
     id: "selfdestruct-reachable",

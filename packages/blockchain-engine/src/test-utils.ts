@@ -4,14 +4,15 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const dir = join(root, "contracts");
-const corpusDir = join(root, "corpus", "reentrancy");
+
+export type CorpusFamily = "reentrancy" | "access";
 
 export function loadFixture(name: string): string {
   return readFileSync(join(dir, name), "utf8");
 }
 
-export function loadCorpusSource(name: string): string {
-  return readFileSync(join(corpusDir, name), "utf8");
+export function loadCorpusSource(name: string, family: CorpusFamily = "reentrancy"): string {
+  return readFileSync(join(root, "corpus", family, name), "utf8");
 }
 
 export function loadAstFixture(name: string): {
@@ -26,12 +27,15 @@ export function loadAstFixture(name: string): {
   };
 }
 
-export function loadCorpusAst(name: string): {
+export function loadCorpusAst(
+  name: string,
+  family: CorpusFamily = "reentrancy",
+): {
   compiler?: { version?: string };
   solcVersion?: string;
   sources: Record<string, { ast?: unknown; content?: string; id?: number }>;
 } {
-  return JSON.parse(readFileSync(join(corpusDir, name), "utf8")) as {
+  return JSON.parse(readFileSync(join(root, "corpus", family, name), "utf8")) as {
     compiler?: { version?: string };
     solcVersion?: string;
     sources: Record<string, { ast?: unknown; content?: string; id?: number }>;
@@ -47,9 +51,12 @@ export function astFixtureFiles(fixture: { sources: Record<string, { content?: s
 
 function loadSourceBeside(path: string): string {
   const base = path.split(/[/\\]/).pop() ?? path;
-  try {
-    return loadCorpusSource(base);
-  } catch {
-    return loadFixture(base);
+  for (const family of ["reentrancy", "access"] as const) {
+    try {
+      return loadCorpusSource(base, family);
+    } catch {
+      /* try next */
+    }
   }
+  return loadFixture(base);
 }

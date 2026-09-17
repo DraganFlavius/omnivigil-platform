@@ -1,4 +1,5 @@
-import type { ParsedContract, ParsedFunction } from "../solidity/ir.js";
+import type { ExternalCallFact, ParsedContract, ParsedFunction } from "../solidity/ir.js";
+import { reachableFunctions } from "../solidity/inheritance.js";
 
 export const AUTH_MODIFIERS = new Set([
   "onlyOwner",
@@ -70,6 +71,11 @@ export const PRIVILEGED_NAMES = new Set([
   "selfDestruct",
 ]);
 
+export const INIT_LOCK_NAMES = new Set(["initialized", "_initialized", "_initializing", "initializing"]);
+
+const OWNER_GATE_RE =
+  /\b(?:require|if)\s*\(\s*msg\.sender\s*(?:==|!=)\s*(?:owner|_owner|admin|_admin)\b|\b_checkRole\s*\(|\bhasRole\s*\(/;
+
 const CALL_RE =
   /\.(?:call|delegatecall|staticcall)\s*(?:\{[^}]*\})?\s*\(|\.(?:transfer|send)\s*\(|Address\.(?:sendValue|functionCall|functionCallWithValue)\s*\(/g;
 
@@ -86,7 +92,17 @@ export function isViewLike(fn: ParsedFunction): boolean {
   return fn.mutability === "view" || fn.mutability === "pure";
 }
 
-export function hasAuth(fn: ParsedFunction): boolean {
+export function hasAuth(fn: ParsedFunction, contract?: ParsedContract): boolean {
+  if (contract?.parser === "solc-ast") {
+    if (fn.modifiersResolved.some((m) => m.hasAuthSemantics)) return true;
+    const body = fn.maskedBody;
+    if (OWNER_GATE_RE.test(body) && /\brequire\s*\(|\bif\s*\(|\b_checkRole\s*\(/.test(body)) return true;
+    if (/\brequire\s*\(\s*msg\.sender\s*==/.test(body)) return true;
+    if (/\bif\s*\(\s*msg\.sender\s*!=/.test(body)) return true;
+    if (/\b_checkRole\s*\(/.test(body)) return true;
+    if (/\bhasRole\s*\([^)]+\)\s*\)/.test(body) && /\brequire\s*\(/.test(body)) return true;
+    return false;
+  }
   if (fn.modifiers.some((m) => AUTH_MODIFIERS.has(m))) return true;
   const body = fn.maskedBody;
   if (/\brequire\s*\(\s*msg\.sender\s*==/.test(body)) return true;
@@ -201,6 +217,58 @@ export function functionLooksPrivileged(fn: ParsedFunction): boolean {
   if (/\bowner\s*=/.test(fn.maskedBody) && fn.name !== "constructor") return true;
   if (/_mint\s*\(/.test(fn.maskedBody) && isExternallyCallable(fn) && !isViewLike(fn)) return true;
   return false;
+}
+
+/** Privileged for access-control-missing: not initialize/init, not delegatecall-only. */
+export function functionLooksAccessPrivileged(fn: ParsedFunction): boolean {
+  if (fn.name === "initialize" || fn.name === "init") return false;
+  if (PRIVILEGED_NAMES.has(fn.name)) return true;
+  if (/\bselfdestruct\s*\(|\bsuicide\s*\(/.test(fn.maskedBody)) return true;
+  if (/\bowner\s*=/.test(fn.maskedBody) && fn.name !== "constructor") return true;
+  if (/_mint\s*\(/.test(fn.maskedBody) && isExternallyCallable(fn) && !isViewLike(fn)) return true;
+  if (usesBalanceOfThis(fn.maskedBody) && /\.(?:transfer|send)\s*\(|\.call\s*\{/.test(fn.maskedBody)) return true;
+  return false;
+}
+
+const TX_ORIGIN_AUTH_RE = /\btx\.origin\s*(?:==|!=)|(?:==|!=)\s*tx\.origin/;
+
+export function usesTxOriginAuthorization(fn: ParsedFunction, contract: ParsedContract): boolean {
+  if (contract.parser === "solc-ast") return Boolean(fn.usesTxOriginAuth);
+  if (!TX_ORIGIN_AUTH_RE.test(fn.maskedBody)) return false;
+  return /\b(require|if)\b/.test(fn.maskedBody);
+}
+
+export function isUntrustedDelegateTarget(
+  fn: ParsedFunction,
+  contract: ParsedContract,
+  call: ExternalCallFact,
+): boolean {
+  if (call.kind !== "delegatecall") return false;
+  if (contract.parser !== "solc-ast") {
+    return !hasAuth(fn, contract);
+  }
+  const base = call.baseName;
+  if (!base) return false;
+  if (fn.parameters.some((p) => p.name === base)) return true;
+  const sv = contract.stateVariables.find((s) => s.name === base);
+  if (!sv) return false;
+  if (sv.immutable || sv.constant) return false;
+  return reachableFunctions(contract).some((other) => {
+    if (other.kind === "constructor") return false;
+    if (!isExternallyCallable(other) || isViewLike(other)) return false;
+    if (hasAuth(other, contract)) return false;
+    return other.storageWrites.some((w) => w.name === base);
+  });
+}
+
+export function hasProvenInitializerLock(fn: ParsedFunction, contract: ParsedContract): boolean {
+  if (fn.modifiersResolved.some((m) => m.hasInitializerSemantics)) return true;
+  if (fn.storageWrites.some((w) => INIT_LOCK_NAMES.has(w.name))) return true;
+  if (contract.parser === "solc-ast") {
+    return Boolean(fn.maskedBody && /_disableInitializers/.test(fn.maskedBody));
+  }
+  if (fn.modifiers.some((m) => ["initializer", "reinitializer", "onlyInitializing"].includes(m))) return true;
+  return /_disableInitializers|initializer/.test(fn.maskedBody);
 }
 
 export function usesBalanceOfThis(masked: string): boolean {

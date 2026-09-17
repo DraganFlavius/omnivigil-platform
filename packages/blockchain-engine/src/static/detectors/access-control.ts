@@ -1,12 +1,15 @@
 import { snippet } from "../../solidity/text.js";
+import { reachableFunctions } from "../../solidity/inheritance.js";
 import { makeFinding, sourceLoc } from "../../findings.js";
 import type { AnalysisContext, EngineFindingDraft } from "../../types.js";
 import {
   findExternalCalls,
-  functionLooksPrivileged,
+  functionLooksAccessPrivileged,
   hasAuth,
   isExternallyCallable,
+  isUntrustedDelegateTarget,
   isViewLike,
+  usesTxOriginAuthorization,
 } from "../helpers.js";
 
 export function detectAccessControl(ctx: AnalysisContext): EngineFindingDraft[] {
@@ -14,28 +17,50 @@ export function detectAccessControl(ctx: AnalysisContext): EngineFindingDraft[] 
   for (const contract of ctx.contracts) {
     if (contract.kind !== "contract") continue;
     const privileged: string[] = [];
-    for (const fn of contract.functions) {
+    for (const fn of reachableFunctions(contract)) {
       if (!isExternallyCallable(fn) || isViewLike(fn)) continue;
       if (fn.kind === "constructor") continue;
 
-      if (/\btx\.origin\b/.test(fn.maskedBody) && /\b(require|if)\b/.test(fn.maskedBody)) {
+      if (usesTxOriginAuthorization(fn, contract)) {
         findings.push(
           makeFinding({
             detectorId: "tx-origin-auth",
             location: sourceLoc(contract.filePath, fn.startLine, fn.endLine),
             functionName: fn.name,
             snippet: snippet(contract.source, fn.startLine, fn.endLine),
-            evidence: { contract: contract.name },
+            evidence: { contract: contract.name, parser: contract.parser },
             description: `${contract.name}.${fn.name} uses tx.origin in a control-flow condition. A phishing contract can inherit the victim's origin.`,
             recommendation: "Authorize with msg.sender (or a role/capability), never tx.origin.",
           }),
         );
       }
 
-      const calls = findExternalCalls(fn.maskedBody);
-      const privilegedFn = functionLooksPrivileged(fn);
+      const astDelegate = contract.parser === "solc-ast"
+        ? fn.externalCalls.filter((c) => isUntrustedDelegateTarget(fn, contract, c))
+        : [];
+      const regexDelegate =
+        contract.parser !== "solc-ast" &&
+        findExternalCalls(fn.maskedBody).some((c) => c.kind === "delegatecall") &&
+        !hasAuth(fn, contract);
+
+      if (astDelegate.length > 0 || regexDelegate) {
+        findings.push(
+          makeFinding({
+            detectorId: "delegatecall-untrusted",
+            location: sourceLoc(contract.filePath, fn.startLine, fn.endLine),
+            functionName: fn.name,
+            snippet: snippet(contract.source, fn.startLine, fn.endLine),
+            evidence: { contract: contract.name, parser: contract.parser },
+            description: `${contract.name}.${fn.name} performs delegatecall without a trusted target. User-controlled or writable targets execute in this contract's storage context.`,
+            recommendation:
+              "Hard-code trusted implementations, authorize upgrades, and follow ERC-1967. Never delegatecall to caller-supplied addresses.",
+          }),
+        );
+      }
+
+      const privilegedFn = functionLooksAccessPrivileged(fn);
       if (!privilegedFn) continue;
-      if (hasAuth(fn)) {
+      if (hasAuth(fn, contract)) {
         privileged.push(fn.name);
         continue;
       }
@@ -47,7 +72,8 @@ export function detectAccessControl(ctx: AnalysisContext): EngineFindingDraft[] 
           snippet: snippet(contract.source, fn.startLine, fn.endLine),
           evidence: {
             contract: contract.name,
-            sinks: calls.map((c) => c.kind),
+            parser: contract.parser,
+            sinks: fn.externalCalls.map((c) => c.kind),
           },
           description: `${contract.name}.${fn.name} is ${fn.visibility} and performs a privileged action (mint, upgrade, ownership, funds, or selfdestruct) without an authorization modifier or msg.sender check.`,
           impact:
@@ -58,36 +84,21 @@ export function detectAccessControl(ctx: AnalysisContext): EngineFindingDraft[] 
       );
       privileged.push(fn.name);
 
-      if (calls.some((c) => c.kind === "delegatecall") && !hasAuth(fn)) {
-        findings.push(
-          makeFinding({
-            detectorId: "delegatecall-untrusted",
-            location: sourceLoc(contract.filePath, fn.startLine, fn.endLine),
-            functionName: fn.name,
-            snippet: snippet(contract.source, fn.startLine, fn.endLine),
-            evidence: { contract: contract.name },
-            description: `${contract.name}.${fn.name} performs delegatecall without authorization. User-controlled or writable targets execute in this contract's storage context.`,
-            recommendation:
-              "Hard-code trusted implementations, authorize upgrades, and follow ERC-1967. Never delegatecall to caller-supplied addresses.",
-          }),
-        );
-      }
-
-      if (/\bselfdestruct\s*\(|\bsuicide\s*\(/.test(fn.maskedBody) && !hasAuth(fn)) {
+      if (/\bselfdestruct\s*\(|\bsuicide\s*\(/.test(fn.maskedBody) && !hasAuth(fn, contract)) {
         findings.push(
           makeFinding({
             detectorId: "selfdestruct-reachable",
             location: sourceLoc(contract.filePath, fn.startLine, fn.endLine),
             functionName: fn.name,
             snippet: snippet(contract.source, fn.startLine, fn.endLine),
-            evidence: { contract: contract.name },
+            evidence: { contract: contract.name, parser: contract.parser },
           }),
         );
       }
     }
 
-    const authFns = contract.functions.filter(
-      (fn) => isExternallyCallable(fn) && !isViewLike(fn) && hasAuth(fn),
+    const authFns = reachableFunctions(contract).filter(
+      (fn) => isExternallyCallable(fn) && !isViewLike(fn) && hasAuth(fn, contract),
     );
     if (authFns.length >= 3) {
       findings.push(
@@ -96,6 +107,7 @@ export function detectAccessControl(ctx: AnalysisContext): EngineFindingDraft[] 
           location: sourceLoc(contract.filePath, contract.startLine, contract.startLine + 2),
           evidence: {
             contract: contract.name,
+            parser: contract.parser,
             privilegedFunctions: authFns.map((fn) => fn.name),
           },
           severity: authFns.some((fn) =>
