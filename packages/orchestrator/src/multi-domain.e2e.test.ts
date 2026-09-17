@@ -30,6 +30,9 @@ function asset(partial: Partial<Asset> & Pick<Asset, "id" | "name" | "type" | "c
     createdBy: null,
     updatedBy: null,
     deletedAt: null,
+    chainId: partial.type === "contract" ? 1 : null,
+    address:
+      partial.type === "contract" ? "0x0000000000000000000000000000000000000001" : null,
     ...partial,
   } as Asset;
 }

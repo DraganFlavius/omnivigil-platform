@@ -13,6 +13,8 @@ function contract(id: string): Asset {
     description: null,
     type: "contract",
     config: { chainId: 1, address: "0x0000000000000000000000000000000000000001" },
+    chainId: 1,
+    address: "0x0000000000000000000000000000000000000001",
     createdAt: now,
     updatedAt: now,
     createdBy: null,
@@ -26,6 +28,8 @@ function web(id: string): Asset {
     ...contract(id),
     type: "web_app",
     config: { baseUrl: "https://example.com", environment: "production" },
+    chainId: null,
+    address: null,
   };
 }
 
@@ -34,6 +38,8 @@ function api(id: string): Asset {
     ...contract(id),
     type: "api",
     config: { baseUrl: "https://api.example.com" },
+    chainId: null,
+    address: null,
   };
 }
 

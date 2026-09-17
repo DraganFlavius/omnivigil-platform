@@ -36,6 +36,7 @@ export class ScansService {
       engine: data.engine,
       trigger: data.trigger ?? "api",
       priorityWeight: data.priorityWeight,
+      profile: data.profile,
     });
   }
 
@@ -47,6 +48,7 @@ export class ScansService {
     engine: ScanEngine;
     trigger: WorkflowTrigger;
     priorityWeight?: number;
+    profile?: import("@omnivigil/core").ScanProfile;
   }): Promise<Scan> {
     const row = await this.prisma.withTenant(opts.tenantId, async (tx) => {
       const project = await tx.project.findFirst({
@@ -86,6 +88,7 @@ export class ScansService {
           trigger: opts.trigger,
           status: "queued",
           priorityWeight: opts.priorityWeight ?? 5,
+          profile: opts.profile ?? "standard",
           createdBy: opts.userId,
           updatedBy: opts.userId,
         },

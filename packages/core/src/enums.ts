@@ -36,6 +36,16 @@ export type ScanStatus = (typeof SCAN_STATUSES)[number];
 export const SCAN_ENGINES = ["blockchain", "traditional", "orchestrated"] as const;
 export type ScanEngine = (typeof SCAN_ENGINES)[number];
 
+/** Producing analyzer for a persisted finding (not the scan's source bucket). */
+export const FINDING_ENGINES = ["blockchain", "traditional", "ai", "correlation"] as const;
+export type FindingEngine = (typeof FINDING_ENGINES)[number];
+
+export const SCAN_PROFILES = ["quick", "standard", "deep"] as const;
+export type ScanProfile = (typeof SCAN_PROFILES)[number];
+
+export const API_KEY_SCOPES = ["scan:create", "scan:read", "finding:read"] as const;
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+
 export const SEVERITIES = ["critical", "high", "medium", "low", "info"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
@@ -95,6 +105,8 @@ export const AUDIT_ACTIONS = [
   "alert.emit",
   "settings.update",
   "sso.login",
+  "tenant.switch",
+  "finding.regressed",
   "retention.purge",
   "secrets.rotate",
 ] as const;

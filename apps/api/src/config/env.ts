@@ -37,6 +37,7 @@ export const envSchema = z.object({
   OMNIVIGIL_AI_API_KEY: z.string().optional().default(""),
   OMNIVIGIL_AI_BASE_URL: z.string().optional().default(""),
   OMNIVIGIL_AI_MODEL: z.string().optional().default(""),
+  OMNIVIGIL_RPC_ALLOWLIST: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

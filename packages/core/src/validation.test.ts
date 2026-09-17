@@ -94,6 +94,17 @@ describe("createAssetSchema", () => {
       config: { baseUrl: "https://example.com" },
     });
     expect(bad.success).toBe(false);
+
+    const badRpc = createAssetSchema.safeParse({
+      name: "Vault",
+      type: "contract",
+      config: {
+        chainId: 1,
+        address: "0x0000000000000000000000000000000000000001",
+        rpcUrl: "https://evil.example/rpc",
+      },
+    });
+    expect(badRpc.success).toBe(false);
   });
 
   it("accepts a web app with inline sources", () => {

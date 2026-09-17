@@ -1,4 +1,4 @@
-import type { ScanEngine, ScanStatus, WorkflowTrigger } from "../enums.js";
+import type { ScanEngine, ScanProfile, ScanStatus, WorkflowTrigger } from "../enums.js";
 import type { AuditFields, TenantScoped } from "./common.js";
 
 /**
@@ -11,7 +11,14 @@ export interface Scan extends AuditFields, TenantScoped {
   assetId: string | null;
   engine: ScanEngine;
   status: ScanStatus;
+  profile: ScanProfile;
+  progress: number;
+  heartbeatAt: Date | null;
+  errorCode: string | null;
   errorMessage: string | null;
+  leaseOwner: string | null;
+  leaseUntil: Date | null;
+  attempts: number;
   startedAt: Date | null;
   completedAt: Date | null;
   trigger: WorkflowTrigger;

@@ -7,4 +7,7 @@ export * from "./confidence.js";
 export * from "./schemas.js";
 export * from "./validation.js";
 export * from "./input-guard.js";
+export * from "./evm-address.js";
+export * from "./fingerprint.js";
+export * from "./rpc-allowlist.js";
 export * from "./models/index.js";

@@ -29,10 +29,13 @@ describe("RBAC", () => {
     expect(hasPermission("viewer", "settings:update")).toBe(false);
   });
 
-  it("lets analysts create reports but not change SSO or webhooks", () => {
+  it("lets analysts create reports but not change SSO, webhooks, or API keys", () => {
     expect(hasPermission("analyst", "report:create")).toBe(true);
     expect(hasPermission("analyst", "compliance:export")).toBe(true);
     expect(hasPermission("analyst", "webhook:manage")).toBe(false);
+    expect(hasPermission("analyst", "apikey:create")).toBe(false);
+    expect(hasPermission("analyst", "apikey:revoke")).toBe(false);
+    expect(hasPermission("admin", "apikey:create")).toBe(true);
     expect(hasPermission("admin", "webhook:manage")).toBe(true);
     expect(hasPermission("admin", "settings:update")).toBe(true);
     expect(hasPermission("admin", "compliance:export")).toBe(true);
@@ -47,5 +50,6 @@ describe("RBAC", () => {
     expect(rolesForPermission("scan:create")).toEqual(["owner", "admin"]);
     expect(rolesForPermission("finding:read")).toEqual(["owner", "admin", "analyst", "viewer"]);
     expect(rolesForPermission("finding:update")).toEqual(["owner", "admin", "analyst"]);
+    expect(rolesForPermission("apikey:create")).toEqual(["owner", "admin"]);
   });
 });

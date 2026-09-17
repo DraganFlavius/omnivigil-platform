@@ -11,6 +11,7 @@ import {
   REPORT_FORMATS,
   REPORT_STATUSES,
   SCAN_ENGINES,
+  SCAN_PROFILES,
   SCAN_STATUSES,
   SEVERITIES,
   SSO_PROVIDERS,
@@ -18,7 +19,9 @@ import {
   USER_ROLES,
   WORKFLOW_TRIGGERS,
 } from "./enums.js";
+import { checksumAddress, isEvmAddress } from "./evm-address.js";
 import { assertPublicHttpUrl, assertRepositoryUrl, sanitizeSourceMap } from "./input-guard.js";
+import { PERMISSIONS } from "./rbac.js";
 
 export const uuidSchema = z.string().uuid();
 
@@ -111,19 +114,28 @@ export const contractAssetConfigSchema = z
       .transform((files) => sanitizeSourceMap(files))
       .optional(),
     bytecode: hexBytecodeSchema.optional(),
-    rpcUrl: httpUrlSchema.optional(),
+    rpcUrl: z.undefined({
+      invalid_type_error: "rpcUrl is not tenant-configurable; RPC comes from the control-plane allowlist",
+    }).optional(),
     vm: contractVmSchema.optional(),
     criticality: z.number().int().min(1).max(10).optional(),
   })
   .superRefine((value, ctx) => {
     const vm = value.vm ?? "evm";
-    if (vm === "evm" && !/^0x[a-fA-F0-9]{40}$/.test(value.address)) {
+    if (vm === "evm" && !isEvmAddress(value.address)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "must be a 20-byte 0x-prefixed address",
         path: ["address"],
       });
     }
+  })
+  .transform((value) => {
+    const vm = value.vm ?? "evm";
+    return {
+      ...value,
+      address: vm === "evm" ? checksumAddress(value.address) : value.address,
+    };
   });
 
 export const sourceFilesSchema = z
@@ -187,7 +199,7 @@ export const createTenantSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: slugSchema,
   ownerName: z.string().trim().min(1).max(120),
-  ownerEmail: z.string().email().max(320),
+  ownerEmail: z.string().email().max(320).transform((value) => value.toLowerCase()),
   ownerPassword: z.string().min(12).max(128),
 });
 
@@ -201,13 +213,22 @@ export const updateTenantSchema = z
   });
 
 export const loginSchema = z.object({
-  email: z.string().email().max(320),
+  email: z.string().email().max(320).transform((value) => value.toLowerCase()),
   password: z.string().min(1).max(128),
 });
 
 export const createApiKeySchema = z.object({
   name: z.string().trim().min(1).max(80),
   expiresAt: z.string().datetime().optional(),
+  scopes: z
+    .array(z.enum(PERMISSIONS))
+    .min(1)
+    .max(32)
+    .optional(),
+});
+
+export const switchTenantSchema = z.object({
+  tenantId: uuidSchema,
 });
 
 export const createProjectSchema = z.object({
@@ -272,6 +293,7 @@ export const createScanSchema = z.object({
   assetId: uuidSchema.optional(),
   engine: z.enum(SCAN_ENGINES),
   trigger: z.enum(WORKFLOW_TRIGGERS).optional(),
+  profile: z.enum(SCAN_PROFILES).optional(),
   /** Queue weight 1–10. Higher values pre-empt routine scans. */
   priorityWeight: z.number().int().min(1).max(10).optional(),
 });

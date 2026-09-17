@@ -1,4 +1,4 @@
-import type { AssetType, ComplianceFramework, FindingStatus, Severity } from "../enums.js";
+import type { AssetType, ComplianceFramework, FindingEngine, FindingStatus, Severity } from "../enums.js";
 import type { AttackPathEdge } from "./attack-path.js";
 import type { AuditFields, TenantScoped } from "./common.js";
 
@@ -86,6 +86,17 @@ export interface Finding extends AuditFields, TenantScoped {
   clusterKey: string | null;
   /** Control mappings for SOC 2, ISO 27001:2022, OWASP ASVS 4.0, and MiCA. */
   complianceMappings: ComplianceMapping[];
+  engine: FindingEngine;
+  detectorId: string;
+  detectorVersion: string;
+  fingerprint: string;
+  chainId: number | null;
+  selector: string | null;
+  functionName: string | null;
+  firstSeenScanId: string;
+  lastSeenScanId: string;
+  consensusCount: number;
+  enginesAgreeing: string[];
 }
 
 export interface ComplianceMapping {

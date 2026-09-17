@@ -10,6 +10,16 @@ export interface User extends AuditFields, SoftDeletable, TenantScoped {
   passwordHash?: never;
 }
 
+export interface TenantMembership {
+  id: string;
+  userId: string;
+  tenantId: string;
+  role: UserRole;
+  createdAt: Date;
+  tenantName?: string;
+  tenantSlug?: string;
+}
+
 export interface AuthenticatedPrincipal extends TenantScoped {
   userId: string;
   email: string;

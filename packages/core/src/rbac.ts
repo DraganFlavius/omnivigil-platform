@@ -46,8 +46,6 @@ const ANALYST: Permission[] = [
   "scan:read",
   "finding:read",
   "finding:update",
-  "apikey:create",
-  "apikey:revoke",
   "report:create",
   "report:read",
   "compliance:export",

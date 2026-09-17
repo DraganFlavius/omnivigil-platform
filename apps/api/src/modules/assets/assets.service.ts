@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import {
   AppError,
+  checksumAddress,
   createAssetSchema,
   updateAssetSchema,
   type Asset,
@@ -8,6 +9,7 @@ import {
 } from "@omnivigil/core";
 import type { Prisma } from "@prisma/client";
 import { toAsset } from "../../common/mappers";
+import { isUniqueViolation } from "../../common/http";
 import { PrismaService } from "../../prisma/prisma.service";
 
 @Injectable()
@@ -28,21 +30,37 @@ export class AssetsService {
     if (!project) {
       throw new AppError("not_found", "project not found");
     }
-    const row = await this.prisma.withTenant(principal.tenantId, (tx) =>
-      tx.asset.create({
-        data: {
-          tenantId: principal.tenantId,
-          projectId,
-          name: data.name,
-          description: data.description ?? null,
-          type: data.type,
-          config: data.config as Prisma.InputJsonValue,
-          createdBy: principal.userId,
-          updatedBy: principal.userId,
-        },
-      }),
-    );
-    return toAsset(row);
+    const chainId = data.type === "contract" ? data.config.chainId : null;
+    const address =
+      data.type === "contract"
+        ? data.config.vm === "solana" || data.config.vm === "sui" || data.config.vm === "aptos"
+          ? data.config.address
+          : checksumAddress(data.config.address)
+        : null;
+    try {
+      const row = await this.prisma.withTenant(principal.tenantId, (tx) =>
+        tx.asset.create({
+          data: {
+            tenantId: principal.tenantId,
+            projectId,
+            name: data.name,
+            description: data.description ?? null,
+            type: data.type,
+            config: data.config as Prisma.InputJsonValue,
+            chainId,
+            address,
+            createdBy: principal.userId,
+            updatedBy: principal.userId,
+          },
+        }),
+      );
+      return toAsset(row);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new AppError("conflict", "contract asset already exists for this chain and address");
+      }
+      throw error;
+    }
   }
 
   async list(principal: AuthenticatedPrincipal, projectId: string): Promise<Asset[]> {

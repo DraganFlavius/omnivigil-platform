@@ -10,7 +10,6 @@ export interface ContractAssetConfig {
   sources?: Record<string, string>;
   /** Creation or runtime bytecode (0x-prefixed hex) when source is unavailable. */
   bytecode?: string;
-  rpcUrl?: string;
   /** Defaults to evm when omitted. */
   vm?: ContractVm;
   criticality?: number;
@@ -62,6 +61,8 @@ interface AssetBase extends AuditFields, SoftDeletable, TenantScoped {
   projectId: string;
   name: string;
   description: string | null;
+  chainId: number | null;
+  address: string | null;
 }
 
 export type Asset =

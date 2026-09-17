@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post } from "@nestjs/common";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { createApiKeySchema, createTenantSchema, loginSchema, oidcLoginSchema, type AuthenticatedPrincipal } from "@omnivigil/core";
+import { createApiKeySchema, createTenantSchema, loginSchema, oidcLoginSchema, switchTenantSchema, type AuthenticatedPrincipal } from "@omnivigil/core";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
 import { ZodPipe } from "../../common/zod-pipe";
@@ -43,6 +43,23 @@ export class AuthController {
   @ApiOperation({ summary: "Return the authenticated principal." })
   me(@CurrentUser() user: AuthenticatedPrincipal) {
     return user;
+  }
+
+  @Get("memberships")
+  @Auth("tenant:read")
+  @ApiOperation({ summary: "List tenant memberships for the current user." })
+  memberships(@CurrentUser() user: AuthenticatedPrincipal) {
+    return this.auth.listMemberships(user);
+  }
+
+  @Post("switch-tenant")
+  @Auth("tenant:read")
+  @ApiOperation({ summary: "Switch the active tenant and re-issue a JWT." })
+  switchTenant(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Body(new ZodPipe(switchTenantSchema)) body: unknown,
+  ) {
+    return this.auth.switchTenant(user, body);
   }
 
   @Post("api-keys")

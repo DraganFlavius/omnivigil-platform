@@ -5,6 +5,7 @@ import {
   contractAssetConfigSchema,
   infrastructureAssetConfigSchema,
   repositoryAssetConfigSchema,
+  rpcUrlForChain,
   webAppAssetConfigSchema,
   type Asset,
 } from "@omnivigil/core";
@@ -34,6 +35,7 @@ import {
 import { aggregatePriors } from "@omnivigil/feedback";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
+import { upsertFindingDraft } from "./finding-ingest";
 import {
   observeQueueWait,
   observeScan,
@@ -252,7 +254,9 @@ export class ScanRunnerService {
     if (!parsed.success) {
       throw new AppError("validation_error", `invalid contract config for asset ${asset.id}`);
     }
-    const input = inputFromContractConfig(asset.name, parsed.data);
+    const input = inputFromContractConfig(asset.name, parsed.data, {
+      rpcUrl: rpcUrlForChain(parsed.data.chainId, process.env.OMNIVIGIL_RPC_ALLOWLIST),
+    });
     if (
       (!input.sources || input.sources.length === 0) &&
       !input.bytecode &&
@@ -393,46 +397,21 @@ export class ScanRunnerService {
       }
       for (const draft of output.findings) {
         const attackPathEdges = edgesByDetector.get(draft.detectorId) ?? [];
-        const row = await tx.finding.create({
-          data: {
-            tenantId,
-            projectId,
-            assetId: draft.assetId,
-            scanId,
-            title: draft.title.slice(0, 240),
-            description: draft.description,
-            severity: draft.severity,
-            confidence: draft.confidence,
-            cweIds: draft.cweIds,
-            swcIds: draft.swcIds,
-            owaspCategories: draft.owaspCategories,
-            location: draft.location as unknown as Prisma.InputJsonValue,
-            impact: draft.impact,
-            recommendation: draft.recommendation,
-            references: draft.references,
-            evidence: {
-              ...draft.evidence,
-              detectorId: draft.detectorId,
-              engines: draft.engines,
-              confidenceScore: Number((draft.confidence / 100).toFixed(3)),
-              attackPathEdges,
-            } as Prisma.InputJsonValue,
-            falsePositiveProbability: draft.falsePositiveProbability,
-            exploitability: draft.exploitability,
-            impactScore: draft.impactScore,
-            assetCriticality: draft.assetCriticality,
-            priorityScore: draft.priorityScore,
-            ownerAction: draft.ownerAction,
-            patchSnippet: draft.patchSnippet,
-            clusterKey: draft.clusterKey,
-            complianceMappings: (draft.complianceMappings ?? []) as unknown as Prisma.InputJsonValue,
-            status: draft.falsePositiveProbability >= 80 ? "false_positive" : "open",
-            createdBy: actorUserId,
-            updatedBy: actorUserId,
-          },
+        const assetRow = await tx.asset.findFirst({
+          where: { id: draft.assetId, tenantId },
+          select: { id: true, type: true, chainId: true, address: true },
+        });
+        const persisted = await upsertFindingDraft(tx, {
+          tenantId,
+          scanId,
+          projectId,
+          actorUserId,
+          draft,
+          asset: assetRow ?? { id: draft.assetId, type: "unknown", chainId: null, address: null },
+          attackPathEdges,
         });
         const list = findingIdByDetector.get(draft.detectorId) ?? [];
-        list.push(row.id);
+        list.push(persisted.id);
         findingIdByDetector.set(draft.detectorId, list);
       }
       for (const path of output.attackPaths) {

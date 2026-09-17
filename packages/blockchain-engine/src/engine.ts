@@ -39,7 +39,6 @@ export function inputFromContractConfig(
     },
     sources: sourcesFromConfig(config),
     bytecode: config.bytecode,
-    rpcUrl: config.rpcUrl,
     ...extras,
   };
 }

@@ -46,6 +46,19 @@ enum ScanEngine {
   orchestrated
 }
 
+enum FindingEngine {
+  blockchain
+  traditional
+  ai
+  correlation
+}
+
+enum ScanProfile {
+  quick
+  standard
+  deep
+}
+
 enum Severity {
   critical
   high
@@ -112,6 +125,7 @@ model Tenant {
   deletedAt DateTime?    @map("deleted_at") @db.Timestamptz(6)
 
   users          User[]
+  memberships    TenantMembership[]
   apiKeys        ApiKey[]
   projects       Project[]
   assets         Asset[]
@@ -147,13 +161,30 @@ model User {
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
 
   tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  memberships  TenantMembership[]
   apiKeys      ApiKey[]
   remediations Remediation[] @relation("RemediationOwner")
 
+  @@unique([email])
   @@index([email])
   @@index([tenantId])
   @@index([tenantId, role])
   @@map("users")
+}
+
+model TenantMembership {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  role      UserRole
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, tenantId])
+  @@index([tenantId])
+  @@map("tenant_memberships")
 }
 
 model ApiKey {
@@ -163,6 +194,7 @@ model ApiKey {
   name       String    @db.VarChar(80)
   keyPrefix  String    @map("key_prefix") @db.VarChar(24)
   keyHash    String    @unique @map("key_hash")
+  scopes     String[]  @default(["scan:create", "scan:read", "finding:read"])
   lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(6)
   expiresAt  DateTime? @map("expires_at") @db.Timestamptz(6)
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
@@ -215,6 +247,8 @@ model Asset {
   type        AssetType
   /// Type-specific configuration. Validated against @omnivigil/core schemas before write.
   config      Json
+  chainId     Int?      @map("chain_id")
+  address     String?   @db.VarChar(128)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   createdBy   String?   @map("created_by") @db.Uuid
@@ -229,6 +263,7 @@ model Asset {
 
   @@index([tenantId, projectId])
   @@index([tenantId, type])
+  @@index([tenantId, chainId, address])
   @@map("assets")
 }
 
@@ -240,6 +275,13 @@ model Scan {
   assetId      String?    @map("asset_id") @db.Uuid
   engine       ScanEngine
   status       ScanStatus @default(queued)
+  profile      ScanProfile @default(standard)
+  progress     Int         @default(0)
+  heartbeatAt  DateTime?   @map("heartbeat_at") @db.Timestamptz(6)
+  errorCode    String?     @map("error_code") @db.VarChar(64)
+  leaseOwner   String?     @map("lease_owner") @db.VarChar(160)
+  leaseUntil   DateTime?   @map("lease_until") @db.Timestamptz(6)
+  attempts     Int         @default(0)
   trigger      WorkflowTrigger @default(api)
   priorityWeight Int          @default(5) @map("priority_weight")
   errorMessage String?    @map("error_message")
@@ -254,12 +296,15 @@ model Scan {
   project  Project   @relation(fields: [projectId], references: [id], onDelete: Restrict)
   asset    Asset?    @relation(fields: [assetId], references: [id], onDelete: Restrict)
   findings Finding[]
+  findingsFirstSeen Finding[] @relation("FindingFirstSeen")
+  findingsLastSeen  Finding[] @relation("FindingLastSeen")
   reports  Report[]
   workflowRuns WorkflowRun[]
   evidencePacks EvidencePack[]
 
   @@index([tenantId, projectId])
   @@index([tenantId, status])
+  @@index([status, leaseUntil])
   @@map("scans")
 }
 
@@ -291,6 +336,17 @@ model Finding {
   patchSnippet             String?       @map("patch_snippet")
   clusterKey               String?       @map("cluster_key")
   complianceMappings       Json          @default("[]") @map("compliance_mappings")
+  engine                   FindingEngine @default(blockchain)
+  detectorId               String        @default("unknown") @map("detector_id") @db.VarChar(120)
+  detectorVersion          String        @default("1") @map("detector_version") @db.VarChar(32)
+  fingerprint              String        @db.VarChar(64)
+  chainId                  Int?          @map("chain_id")
+  selector                 String?       @db.VarChar(16)
+  functionName             String?       @map("function_name") @db.VarChar(120)
+  firstSeenScanId          String        @map("first_seen_scan_id") @db.Uuid
+  lastSeenScanId           String        @map("last_seen_scan_id") @db.Uuid
+  consensusCount           Int           @default(1) @map("consensus_count")
+  enginesAgreeing          String[]      @default([]) @map("engines_agreeing")
   status                   FindingStatus @default(open)
   createdAt                DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -301,6 +357,8 @@ model Finding {
   project      Project       @relation(fields: [projectId], references: [id], onDelete: Restrict)
   asset        Asset         @relation(fields: [assetId], references: [id], onDelete: Restrict)
   scan         Scan          @relation(fields: [scanId], references: [id], onDelete: Restrict)
+  firstSeenScan Scan         @relation("FindingFirstSeen", fields: [firstSeenScanId], references: [id], onDelete: Restrict)
+  lastSeenScan  Scan         @relation("FindingLastSeen", fields: [lastSeenScanId], references: [id], onDelete: Restrict)
   remediations Remediation[]
   feedback     FindingFeedback[]
 
@@ -308,6 +366,7 @@ model Finding {
   @@index([tenantId, status])
   @@index([tenantId, projectId])
   @@index([tenantId, confidence])
+  @@index([tenantId, fingerprint])
   @@index([scanId])
   @@map("findings")
 }

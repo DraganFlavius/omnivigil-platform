@@ -7,6 +7,7 @@ import {
   createGitWebhookSchema,
   createNotificationChannelSchema,
   createOnChainWatchSchema,
+  rpcUrlForChain,
   type AuthenticatedPrincipal,
 } from "@omnivigil/core";
 import {
@@ -231,7 +232,7 @@ export class OpsService implements OnModuleInit, OnModuleDestroy {
       const snapshot = await pollContract({
         chainId: parsed.data.chainId,
         address: parsed.data.address,
-        rpcUrl: parsed.data.rpcUrl,
+        rpcUrl: rpcUrlForChain(parsed.data.chainId, process.env.OMNIVIGIL_RPC_ALLOWLIST),
       });
       const changed = bytecodeChanged(watch.lastBytecodeHash, snapshot.bytecodeHash);
       await this.prisma.withTenant(watch.tenantId, (tx) =>

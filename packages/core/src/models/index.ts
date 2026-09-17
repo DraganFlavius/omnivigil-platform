@@ -1,6 +1,6 @@
 export type { AuditFields, SoftDeletable, TenantScoped } from "./common.js";
 export type { Tenant, SsoConfig } from "./tenant.js";
-export type { User, AuthenticatedPrincipal } from "./user.js";
+export type { User, AuthenticatedPrincipal, TenantMembership } from "./user.js";
 export type { Project } from "./project.js";
 export type {
   Asset,

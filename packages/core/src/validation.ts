@@ -33,6 +33,17 @@ const findingInputSchema = z.object({
   ownerAction: z.string().max(10_000).optional(),
   patchSnippet: z.string().max(20_000).nullable().optional(),
   clusterKey: z.string().max(240).nullable().optional(),
+  engine: z.enum(["blockchain", "traditional", "ai", "correlation"]).optional(),
+  detectorId: z.string().min(1).max(120).optional(),
+  detectorVersion: z.string().min(1).max(32).optional(),
+  fingerprint: z.string().min(1).max(64).optional(),
+  chainId: z.number().int().positive().nullable().optional(),
+  selector: z.string().max(16).nullable().optional(),
+  functionName: z.string().max(120).nullable().optional(),
+  firstSeenScanId: z.string().uuid().optional(),
+  lastSeenScanId: z.string().uuid().optional(),
+  consensusCount: z.number().int().positive().optional(),
+  enginesAgreeing: z.array(z.string().min(1).max(64)).optional(),
   complianceMappings: z
     .array(
       z.object({
@@ -80,6 +91,17 @@ export function parseFinding(input: unknown): Finding {
     patchSnippet: parsed.data.patchSnippet ?? null,
     clusterKey: parsed.data.clusterKey ?? null,
     complianceMappings: parsed.data.complianceMappings ?? [],
+    engine: parsed.data.engine ?? "blockchain",
+    detectorId: parsed.data.detectorId ?? "unknown",
+    detectorVersion: parsed.data.detectorVersion ?? "1",
+    fingerprint: parsed.data.fingerprint ?? "",
+    chainId: parsed.data.chainId ?? null,
+    selector: parsed.data.selector ?? null,
+    functionName: parsed.data.functionName ?? null,
+    firstSeenScanId: parsed.data.firstSeenScanId ?? parsed.data.scanId,
+    lastSeenScanId: parsed.data.lastSeenScanId ?? parsed.data.scanId,
+    consensusCount: parsed.data.consensusCount ?? 1,
+    enginesAgreeing: parsed.data.enginesAgreeing ?? [],
   };
 }
 
