@@ -1,7 +1,7 @@
 import "./instrument";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { AppModule } from "./app.module";
+import { WorkerModule } from "./worker.module";
 import { hydrateSecretsFromManager } from "./common/secrets-bootstrap";
 import { ScanRunnerService } from "./modules/scans/scan-runner.service";
 import { listenMetrics } from "./observability/metrics-server";
@@ -14,7 +14,7 @@ async function sleep(ms: number): Promise<void> {
 
 async function bootstrap(): Promise<void> {
   await hydrateSecretsFromManager();
-  const app = await NestFactory.createApplicationContext(AppModule, { bufferLogs: true });
+  const app = await NestFactory.createApplicationContext(WorkerModule, { bufferLogs: true });
   const runner = app.get(ScanRunnerService);
   const pollMs = Number(process.env.OMNIVIGIL_WORKER_POLL_MS ?? 2000);
   const metricsPort = Number(process.env.OMNIVIGIL_METRICS_PORT ?? 9464);

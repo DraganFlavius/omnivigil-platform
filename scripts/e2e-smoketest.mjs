@@ -84,13 +84,15 @@ async function waitForHealth(base, timeoutMs = 60_000) {
 
 async function spawnApi() {
   const port = Number(process.env.OMNIVIGIL_HTTP_PORT) || (await freePort());
+  const metricsPort = await freePort();
   const env = {
     ...process.env,
     NODE_ENV: "test",
     OMNIVIGIL_HTTP_HOST: "127.0.0.1",
     OMNIVIGIL_HTTP_PORT: String(port),
+    OMNIVIGIL_METRICS_PORT: String(metricsPort),
     OMNIVIGIL_SCAN_SYNC: "true",
-    OMNIVIGIL_SCAN_DEFER: "false",
+    OMNIVIGIL_SCAN_DEFER: "true",
     OMNIVIGIL_SKIP_EXTERNAL_TOOLS: "true",
     OMNIVIGIL_SANDBOX_RUNTIME: "process",
     OMNIVIGIL_SANDBOX_ALLOW_PROCESS: "true",
@@ -102,37 +104,54 @@ async function spawnApi() {
   };
   const apiDir = join(root, "apps", "api");
   const distMain = join(apiDir, "dist", "main.js");
+  const distWorker = join(apiDir, "dist", "worker.js");
   const child = spawn(process.execPath, [distMain], {
     cwd: apiDir,
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  let stderr = "";
-  child.on("error", (err) => {
-    stderr += `spawn error: ${err.message}\n`;
+  const worker = spawn(process.execPath, [distWorker], {
+    cwd: apiDir,
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
   });
+  let stderr = "";
+  const onErr = (err) => {
+    stderr += `spawn error: ${err.message}\n`;
+  };
+  child.on("error", onErr);
+  worker.on("error", onErr);
   child.stderr?.on("data", (chunk) => {
     stderr += String(chunk);
   });
+  worker.stderr?.on("data", (chunk) => {
+    stderr += String(chunk);
+  });
   const base = `http://127.0.0.1:${port}`;
+  const workerMetrics = `http://127.0.0.1:${metricsPort}`;
   try {
     await waitForHealth(base);
   } catch (error) {
     child.kill("SIGTERM");
+    worker.kill("SIGTERM");
     throw new Error(`${error instanceof Error ? error.message : error}\n${stderr.slice(-2000)}`);
   }
-  return { base, child };
+  return { base, child, worker, workerMetrics };
 }
 
 export async function runPlatformSmoke() {
   let child = null;
+  let worker = null;
   let base = process.env.E2E_BASE_URL?.replace(/\/$/, "");
+  let metricsBase = process.env.E2E_WORKER_METRICS_URL?.replace(/\/$/, "") || base;
   try {
     if (!base) {
       try {
         const spawned = await spawnApi();
         base = spawned.base;
+        metricsBase = spawned.workerMetrics;
         child = spawned.child;
+        worker = spawned.worker;
       } catch (error) {
         if (!requireE2E) {
           console.log(
@@ -149,8 +168,8 @@ export async function runPlatformSmoke() {
       await waitForHealth(base);
     }
 
-    const metricsBefore = sumMetric((await request(base, "GET", "/metrics")).text, "omnivigil_findings_identified_total");
-    const scansBefore = sumMetric((await request(base, "GET", "/metrics")).text, "omnivigil_scan_duration_seconds_count");
+    const metricsBefore = sumMetric((await request(metricsBase, "GET", "/metrics")).text, "omnivigil_findings_identified_total");
+    const scansBefore = sumMetric((await request(metricsBase, "GET", "/metrics")).text, "omnivigil_scan_duration_seconds_count");
 
     const stamp = Date.now();
     const auth = await request(base, "POST", "/v1/auth/register", {
@@ -252,7 +271,7 @@ export async function runPlatformSmoke() {
       throw new Error("PDF download was empty");
     }
 
-    const metricsAfter = (await request(base, "GET", "/metrics")).text;
+    const metricsAfter = (await request(metricsBase, "GET", "/metrics")).text;
     const findingsAfter = sumMetric(metricsAfter, "omnivigil_findings_identified_total");
     const scansAfter = sumMetric(metricsAfter, "omnivigil_scan_duration_seconds_count");
     if (findingsAfter <= metricsBefore) {
@@ -275,6 +294,9 @@ export async function runPlatformSmoke() {
   } finally {
     if (child && !child.killed) {
       child.kill("SIGTERM");
+    }
+    if (worker && !worker.killed) {
+      worker.kill("SIGTERM");
     }
   }
 }

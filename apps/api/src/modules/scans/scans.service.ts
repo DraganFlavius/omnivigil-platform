@@ -10,7 +10,6 @@ import {
 } from "@omnivigil/core";
 import { toScan, toWorkflowRun } from "../../common/mappers";
 import { PrismaService } from "../../prisma/prisma.service";
-import { ScanRunnerService } from "./scan-runner.service";
 
 export interface ScanPage {
   items: Scan[];
@@ -21,10 +20,7 @@ export interface ScanPage {
 
 @Injectable()
 export class ScansService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly runner: ScanRunnerService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async create(principal: AuthenticatedPrincipal, input: unknown): Promise<Scan> {
     const data = createScanSchema.parse(input);
@@ -95,20 +91,25 @@ export class ScansService {
       });
     });
 
-    const run = this.runner.execute(opts.tenantId, row.id, opts.userId);
     if (process.env.OMNIVIGIL_SCAN_SYNC === "true") {
-      await run;
-      const fresh = await this.prisma.withTenant(opts.tenantId, (tx) =>
-        tx.scan.findFirst({ where: { id: row.id, tenantId: opts.tenantId } }),
+      return this.waitForTerminal(opts.tenantId, row.id);
+    }
+    return toScan(row);
+  }
+
+  private async waitForTerminal(tenantId: string, scanId: string): Promise<Scan> {
+    const deadline = Date.now() + 120_000;
+    while (Date.now() < deadline) {
+      const fresh = await this.prisma.withTenant(tenantId, (tx) =>
+        tx.scan.findFirst({ where: { id: scanId, tenantId } }),
       );
       if (!fresh) throw new AppError("not_found", "scan not found");
-      return toScan(fresh);
+      if (fresh.status === "completed" || fresh.status === "failed" || fresh.status === "cancelled") {
+        return toScan(fresh);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
     }
-    if (process.env.OMNIVIGIL_SCAN_DEFER === "true") {
-      return toScan(row);
-    }
-    void run;
-    return toScan(row);
+    throw new AppError("internal", "scan did not reach a terminal status before timeout");
   }
 
   async list(principal: AuthenticatedPrincipal, rawQuery: unknown): Promise<ScanPage> {

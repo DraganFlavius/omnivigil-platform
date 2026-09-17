@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+﻿import { Injectable, Logger } from "@nestjs/common";
 import {
   AppError,
   apiAssetConfigSchema,
@@ -25,7 +25,6 @@ import {
   type EngineAttackPath as TraditionalPath,
 } from "@omnivigil/traditional-engine";
 import {
-  buildFindingAlert,
   deliverAlert,
   runWorkflow,
   type EngineDraft,
@@ -35,7 +34,7 @@ import {
 import { aggregatePriors } from "@omnivigil/feedback";
 import type { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
-import { upsertFindingDraft } from "./finding-ingest";
+import { persistWorkflowOutput } from "./scan-persist";
 import {
   SCAN_HEARTBEAT_MS,
   SCAN_LEASE_MS,
@@ -232,14 +231,14 @@ export class ScanRunnerService {
         scanTraditional: (asset) => this.runTraditional(asset, related),
       });
 
-      const pendingAlerts = await this.persist(
+      const pendingAlerts = await persistWorkflowOutput(this.prisma, {
         tenantId,
         scanId,
-        scan.projectId,
-        scan.project.name,
+        projectId: scan.projectId,
+        projectName: scan.project.name,
         actorUserId,
         output,
-      );
+      });
       for (const finding of output.findings) {
         recordFinding(finding.severity, finding.engine);
       }
@@ -418,172 +417,6 @@ export class ScanRunnerService {
         return [{ detectorId: example.detectorId, decision: row.decision }];
       }),
     );
-  }
-
-  private async persist(
-    tenantId: string,
-    scanId: string,
-    projectId: string,
-    projectName: string,
-    actorUserId: string | null,
-    output: Awaited<ReturnType<typeof runWorkflow>>,
-  ): Promise<
-    Array<{
-      id: string;
-      channel: "webhook" | "slack" | "pagerduty";
-      targetUrl: string;
-      title: string;
-      body: string;
-      severity: EngineDraft["severity"];
-    }>
-  > {
-    return this.prisma.withTenant(tenantId, async (tx) => {
-      const findingIdByDetector = new Map<string, string[]>();
-      const edgesByDetector = new Map<string, Array<{ from: string; to: string; label?: string }>>();
-      for (const path of output.attackPaths) {
-        for (const detectorId of path.detectorIds) {
-          const list = edgesByDetector.get(detectorId) ?? [];
-          list.push(...path.edges);
-          edgesByDetector.set(detectorId, list);
-        }
-      }
-      for (const draft of output.findings) {
-        const attackPathEdges = edgesByDetector.get(draft.detectorId) ?? [];
-        const assetRow = await tx.asset.findFirst({
-          where: { id: draft.assetId, tenantId },
-          select: { id: true, type: true, chainId: true, address: true },
-        });
-        const persisted = await upsertFindingDraft(tx, {
-          tenantId,
-          scanId,
-          projectId,
-          actorUserId,
-          draft,
-          asset: assetRow ?? { id: draft.assetId, type: "unknown", chainId: null, address: null },
-          attackPathEdges,
-        });
-        const list = findingIdByDetector.get(draft.detectorId) ?? [];
-        list.push(persisted.id);
-        findingIdByDetector.set(draft.detectorId, list);
-      }
-      for (const path of output.attackPaths) {
-        const findingIds = path.detectorIds.flatMap((id) => findingIdByDetector.get(id) ?? []);
-        await tx.attackPath.create({
-          data: {
-            tenantId,
-            projectId,
-            title: path.title.slice(0, 240),
-            description: path.description,
-            severity: path.severity,
-            findingIds,
-            nodes: path.nodes as unknown as Prisma.InputJsonValue,
-            edges: path.edges as unknown as Prisma.InputJsonValue,
-            createdBy: actorUserId,
-            updatedBy: actorUserId,
-          },
-        });
-      }
-      const md = output.report;
-      await tx.report.create({
-        data: {
-          tenantId,
-          projectId,
-          scanId,
-          title: md.title.slice(0, 240),
-          summary: md.summary,
-          status: "final",
-          format: "markdown",
-          body: md.body,
-          createdBy: actorUserId,
-          updatedBy: actorUserId,
-        },
-      });
-      await tx.scan.update({
-        where: { id: scanId },
-        data: {
-          status: "completed",
-          completedAt: new Date(),
-          errorMessage: null,
-          errorCode: null,
-          leaseOwner: null,
-          leaseUntil: null,
-          progress: 100,
-          heartbeatAt: new Date(),
-          updatedBy: actorUserId,
-        },
-      });
-      await tx.workflowRun.updateMany({
-        where: { tenantId, scanId },
-        data: {
-          status: "completed",
-          stages: output.stages as Prisma.InputJsonValue,
-          completedAt: new Date(),
-          errorMessage: null,
-        },
-      });
-      await tx.auditEvent.create({
-        data: {
-          tenantId,
-          actorUserId,
-          action: "scan.complete",
-          entityType: "scan",
-          entityId: scanId,
-          metadata: { findings: output.findings.length, paths: output.attackPaths.length },
-        },
-      });
-      const channels = await tx.notificationChannel.findMany({ where: { tenantId, enabled: true }, take: 10 });
-      const hot = output.findings.filter((f) => f.severity === "critical" || f.priorityScore >= 80);
-      const pending: Array<{
-        id: string;
-        channel: "webhook" | "slack" | "pagerduty";
-        targetUrl: string;
-        title: string;
-        body: string;
-        severity: EngineDraft["severity"];
-      }> = [];
-      for (const channel of channels) {
-        for (const finding of hot.slice(0, 5)) {
-          const draft = buildFindingAlert({
-            channel: channel.channel,
-            targetUrl: channel.targetUrl,
-            title: finding.title,
-            severity: finding.severity,
-            priorityScore: finding.priorityScore,
-            projectName,
-          });
-          const row = await tx.alert.create({
-            data: {
-              tenantId,
-              channelId: channel.id,
-              channel: channel.channel,
-              title: draft.title.slice(0, 240),
-              body: draft.body.slice(0, 4000),
-              severity: finding.severity,
-              delivered: false,
-            },
-          });
-          await tx.auditEvent.create({
-            data: {
-              tenantId,
-              actorUserId,
-              action: "alert.emit",
-              entityType: "alert",
-              entityId: row.id,
-              metadata: { channel: channel.channel, severity: finding.severity },
-            },
-          });
-          pending.push({
-            id: row.id,
-            channel: channel.channel,
-            targetUrl: channel.targetUrl,
-            title: draft.title,
-            body: draft.body,
-            severity: finding.severity,
-          });
-        }
-      }
-      return pending;
-    });
   }
 
   private async dispatchAlerts(
