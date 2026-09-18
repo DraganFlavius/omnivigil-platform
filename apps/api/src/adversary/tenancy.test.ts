@@ -136,7 +136,9 @@ describe("adversary tenancy (live Postgres)", () => {
   it("3. GET /v1/audit/export as A contains no B tenantId", async ({ skip }) => {
     const c = needLive(skip);
     if (!c) return;
-    const exported = await new AuditService(c.app).export(principalFor(c.world.tenantA, c.world.userA), {});
+    const exported = await new AuditService(c.app).export(principalFor(c.world.tenantA, c.world.userA), {
+      from: c.world.seededAt.toISOString(),
+    });
     const raw = JSON.stringify(exported);
     expect(exported.tenantId).toBe(c.world.tenantA);
     expect(raw).not.toContain(c.world.tenantB);

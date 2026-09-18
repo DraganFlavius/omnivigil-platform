@@ -31,6 +31,7 @@ export interface HostileWorld {
   ingestPrefixA: string;
   ingestSecretA: string;
   ingestLive: boolean;
+  seededAt: Date;
 }
 
 export function requireLiveDatabaseUrl(skip: () => void): string {
@@ -195,6 +196,7 @@ export async function seedHostileTenants(owner: PrismaClient): Promise<HostileWo
     ingestPrefixA,
     ingestSecretA,
     ingestLive: false,
+    seededAt: new Date(Date.now() - 1000),
   };
 
   try {
@@ -314,10 +316,9 @@ export async function cleanupHostileTenants(
   for (const tenantId of [ids.tenantA, ids.tenantB]) {
     await owner.finding.deleteMany({ where: { tenantId } }).catch(() => undefined);
     await owner.ingestKey.deleteMany({ where: { tenantId } }).catch(() => undefined);
-    await owner.auditEvent.deleteMany({ where: { tenantId } }).catch(() => undefined);
     await owner.scan.deleteMany({ where: { tenantId } }).catch(() => undefined);
     await owner.asset.deleteMany({ where: { tenantId } }).catch(() => undefined);
     await owner.project.deleteMany({ where: { tenantId } }).catch(() => undefined);
-    await owner.tenant.deleteMany({ where: { id: tenantId } }).catch(() => undefined);
+    // Tenants stay: audit rows are append-only and still reference tenantId.
   }
 }
