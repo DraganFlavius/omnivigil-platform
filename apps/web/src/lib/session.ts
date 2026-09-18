@@ -1,3 +1,5 @@
+import { apiBaseUrl } from "./api-base";
+
 const UI_FLAG = "omnivigil.signedIn";
 const CSRF_FLAG = "omnivigil.csrf";
 
@@ -14,7 +16,10 @@ export function setSignedInFlag(csrfToken?: string): void {
 
 export function csrfToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.sessionStorage.getItem(CSRF_FLAG);
+  const stored = window.sessionStorage.getItem(CSRF_FLAG);
+  if (stored) return stored;
+  const match = document.cookie.match(/(?:^|; )omnivigil_csrf=([^;]*)/);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
 export function clearToken(): void {
@@ -32,6 +37,19 @@ export async function persistSession(token: string, csrf?: string): Promise<void
 }
 
 export async function endSession(): Promise<void> {
+  const csrf = csrfToken();
+  try {
+    await fetch(`${apiBaseUrl()}/v1/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(csrf ? { "X-Omnivigil-CSRF": csrf } : {}),
+      },
+    });
+  } catch {
+    // Cookie clear on the Next side still proceeds.
+  }
   clearToken();
   await fetch("/api/session", { method: "DELETE" });
 }

@@ -1,4 +1,4 @@
-import type { Asset, AttackPath, Finding, Project, Scan, Tenant } from "@omnivigil/core";
+import type { Asset, AttackPath, Finding, Project, Scan, Tenant, TenantDestination, Watch } from "@omnivigil/core";
 
 export type Jsonify<T> = T extends Date
   ? string
@@ -14,6 +14,8 @@ export type ApiProject = Jsonify<Project>;
 export type ApiAsset = Jsonify<Asset>;
 export type ApiAttackPath = Jsonify<AttackPath>;
 export type ApiTenant = Jsonify<Tenant>;
+export type ApiWatch = Jsonify<Watch>;
+export type ApiDestination = Jsonify<TenantDestination>;
 
 export interface Paginated<T> {
   items: T[];
