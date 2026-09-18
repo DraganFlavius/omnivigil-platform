@@ -19,4 +19,12 @@ describe("operator projects gate", () => {
     const location = response.headers.get("location") ?? "";
     expect(location).toContain("/login");
   });
+
+  it("projects stay put when the session cookie is present", () => {
+    const request = new NextRequest("http://localhost:3000/projects", {
+      headers: { cookie: "omnivigil_token=test-session" },
+    });
+    const response = middleware(request);
+    expect(response.status).toBeLessThan(300);
+  });
 });

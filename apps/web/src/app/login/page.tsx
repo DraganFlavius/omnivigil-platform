@@ -3,14 +3,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { ApiError, apiFetch } from "@/lib/api";
 import { apiBaseUrl } from "@/lib/api-base";
-import { persistSession } from "@/lib/session";
+import { setSignedInFlag } from "@/lib/session";
 import { LoginForm } from "./login-form";
 
-interface LoginResponse {
-  accessToken: string;
-  csrfToken?: string;
+function loginErrorMessage(status: number, code: string | undefined): string {
+  if (status === 401) return "invalid credentials";
+  if (status >= 500) return "server error";
+  return `${status} ${code ?? "error"}`;
 }
 
 export default function LoginPage() {
@@ -37,15 +37,26 @@ export default function LoginPage() {
     setPending(true);
     setError(null);
     try {
-      const result = await apiFetch<LoginResponse>("/v1/auth/login", {
+      const response = await fetch("/api/session", {
         method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      await persistSession(result.accessToken, result.csrfToken);
+      const body = (await response.json().catch(() => null)) as
+        | { csrfToken?: unknown; error?: { code?: unknown } }
+        | null;
+      if (!response.ok) {
+        const code = typeof body?.error?.code === "string" ? body.error.code : undefined;
+        setError(loginErrorMessage(response.status, code));
+        return;
+      }
+      const csrf = typeof body?.csrfToken === "string" ? body.csrfToken : undefined;
+      setSignedInFlag(csrf);
       const next = new URLSearchParams(window.location.search).get("next");
       router.push(next && next.startsWith("/") ? next : "/projects");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Unable to sign in.");
+    } catch {
+      setError("network");
     } finally {
       setPending(false);
     }

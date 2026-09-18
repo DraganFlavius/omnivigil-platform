@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE } from "@/lib/auth-constants";
+import { API_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/auth-constants";
 
 function isProtected(pathname: string): boolean {
   return pathname.startsWith("/t/") || pathname === "/projects" || pathname.startsWith("/projects/");
@@ -9,7 +9,8 @@ export function middleware(request: NextRequest) {
   if (!isProtected(request.nextUrl.pathname)) {
     return NextResponse.next();
   }
-  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const token =
+    request.cookies.get(SESSION_COOKIE)?.value ?? request.cookies.get(API_SESSION_COOKIE)?.value;
   if (!token) {
     const login = new URL("/login", request.url);
     login.searchParams.set("next", request.nextUrl.pathname);
