@@ -8,6 +8,7 @@ import {
   assertProductionIdentityFromEnv,
   assertProductionRoleLiveIfRequired,
 } from "./config/production-guard";
+import { touchWorkerHeartbeat } from "./modules/meta/worker-heartbeat";
 import { ScanRunnerService } from "./modules/scans/scan-runner.service";
 import { WatchSchedulerService } from "./modules/watches/watch-scheduler.service";
 import { listenMetrics } from "./observability/metrics-server";
@@ -24,7 +25,8 @@ async function bootstrap(): Promise<void> {
   const env = loadEnv();
   assertProductionIdentityFromEnv(env);
   const app = await NestFactory.createApplicationContext(WorkerModule, { bufferLogs: false });
-  await assertProductionRoleLiveIfRequired(env, app.get(PrismaService));
+  const prisma = app.get(PrismaService);
+  await assertProductionRoleLiveIfRequired(env, prisma);
   const runner = app.get(ScanRunnerService);
   const watches = app.get(WatchSchedulerService);
   const pollMs = Number(process.env.OMNIVIGIL_WORKER_POLL_MS ?? 2000);
@@ -34,10 +36,20 @@ async function bootstrap(): Promise<void> {
   let stopping = false;
   let lastWatchTick = 0;
 
+  const beat = () => {
+    void touchWorkerHeartbeat(prisma).catch((error: unknown) => {
+      log.error(error instanceof Error ? error.stack ?? error.message : String(error));
+    });
+  };
+  beat();
+  const heartbeatTimer = setInterval(beat, Math.min(pollMs, 15_000));
+  heartbeatTimer.unref();
+
   const shutdown = async (signal: string) => {
     if (stopping) return;
     stopping = true;
     log.log(`received ${signal}, draining then exit`);
+    clearInterval(heartbeatTimer);
     metricsServer.close();
     await app.close();
     process.exit(0);
@@ -48,6 +60,7 @@ async function bootstrap(): Promise<void> {
   log.log(`scan worker polling every ${pollMs}ms; watches every ${watchTickMs}ms; metrics on :${metricsPort}/metrics`);
   while (!stopping) {
     try {
+      beat();
       if (Date.now() - lastWatchTick >= watchTickMs) {
         await watches.tick();
         lastWatchTick = Date.now();

@@ -17,6 +17,13 @@ export type ApiTenant = Jsonify<Tenant>;
 export type ApiWatch = Jsonify<Watch>;
 export type ApiDestination = Jsonify<TenantDestination>;
 
+export interface WorkerMeta {
+  alive: boolean;
+  lastHeartbeatAt: string | null;
+  inFlight: number;
+  queuedCount: number;
+}
+
 export interface Paginated<T> {
   items: T[];
   page: number;

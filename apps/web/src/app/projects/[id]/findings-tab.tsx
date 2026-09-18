@@ -128,6 +128,17 @@ export function FindingsTab({ projectId, role }: { projectId: string; role?: Use
             ))}
           </select>
         </div>
+        {items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            {scanStatus === "completed"
+              ? "Scan completed. No findings from current detectors."
+              : scanStatus === "failed"
+                ? "0 findings, scan failed"
+                : scanStatus === "queued" || scanStatus === "running"
+                  ? "Scan in progress…"
+                  : "No findings yet."}
+          </p>
+        ) : (
         <Table>
           <TableHeader>
             <TableRow>
@@ -140,19 +151,6 @@ export function FindingsTab({ projectId, role }: { projectId: string; role?: Use
             </TableRow>
           </TableHeader>
           <TableBody>
-            {items.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="text-sm text-muted-foreground">
-                  {scanStatus === "completed"
-                    ? "0 findings, scan completed"
-                    : scanStatus === "failed"
-                      ? "0 findings, scan failed"
-                      : scanStatus === "queued" || scanStatus === "running"
-                        ? "Scan in progress…"
-                        : "No findings yet."}
-                </TableCell>
-              </TableRow>
-            ) : null}
             {items.map((finding) => (
               <TableRow
                 key={finding.id}
@@ -177,6 +175,7 @@ export function FindingsTab({ projectId, role }: { projectId: string; role?: Use
             ))}
           </TableBody>
         </Table>
+        )}
       </div>
       <aside className="space-y-3 rounded-md border border-border p-3">
         {openSelected ? (

@@ -10,6 +10,7 @@ import { DashboardModule } from "./modules/dashboard/dashboard.module";
 import { DestinationsModule } from "./modules/destinations/destinations.module";
 import { FindingsModule } from "./modules/findings/findings.module";
 import { HealthModule } from "./modules/health/health.module";
+import { MetaModule } from "./modules/meta/meta.module";
 import { OpsModule } from "./modules/ops/ops.module";
 import { ProjectsModule } from "./modules/projects/projects.module";
 import { ReportsModule } from "./modules/reports/reports.module";
@@ -72,6 +73,7 @@ import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
     AuditModule,
     OpsModule,
     HealthModule,
+    MetaModule,
     EvidencePacksModule,
     IngestModule,
   ],
