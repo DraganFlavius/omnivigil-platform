@@ -18,6 +18,7 @@ describe("operator login", () => {
     );
     expect(html).toContain("Sign in");
     expect(html).toContain("Email");
+    expect(html).toContain("Show");
     expect(html).not.toContain("localStorage");
     expect(html).not.toContain("Sign in with SSO");
   });
