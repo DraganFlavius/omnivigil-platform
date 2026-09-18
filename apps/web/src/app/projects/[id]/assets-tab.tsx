@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,6 +12,7 @@ import type { ApiAsset } from "@/lib/types";
 import type { UserRole } from "@omnivigil/core";
 
 export function AssetsTab({ projectId, role }: { projectId: string; role?: UserRole }) {
+  const router = useRouter();
   const [assets, setAssets] = useState<ApiAsset[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [kind, setKind] = useState<"contract" | "web_app">("contract");
@@ -73,6 +75,22 @@ export function AssetsTab({ projectId, role }: { projectId: string; role?: UserR
       setError(null);
     } catch (err) {
       setError(operatorError(err, "Unable to start scan."));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function scanDashboardSources(assetId: string) {
+    setPending(true);
+    try {
+      await apiFetch(`/v1/projects/${projectId}/assets/${assetId}/import-github`, {
+        method: "POST",
+        body: JSON.stringify({ ref: "main" }),
+      });
+      setError(null);
+      router.replace(`/projects/${projectId}?tab=scans`);
+    } catch (err) {
+      setError(operatorError(err, "Unable to import dashboard sources."));
     } finally {
       setPending(false);
     }
@@ -141,10 +159,20 @@ export function AssetsTab({ projectId, role }: { projectId: string; role?: UserR
                     ? asset.config.baseUrl
                     : asset.type}
               </TableCell>
-              <TableCell>
+              <TableCell className="space-x-2">
                 {canScan ? (
                   <Button size="sm" variant="outline" disabled={pending} onClick={() => void startScan(asset.id)}>
                     Scan
+                  </Button>
+                ) : null}
+                {canScan && asset.type === "web_app" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() => void scanDashboardSources(asset.id)}
+                  >
+                    Scan dashboard sources
                   </Button>
                 ) : null}
               </TableCell>

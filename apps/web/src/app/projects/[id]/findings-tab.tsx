@@ -26,6 +26,7 @@ export function FindingsTab({ projectId, role }: { projectId: string; role?: Use
   const [nextStatus, setNextStatus] = useState<FindingStatus>("false_positive");
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
+  const [scanStatus, setScanStatus] = useState<string | null>(null);
   const canPatch = can(role, "finding:update");
   const canAck = role === "owner" || role === "admin";
 
@@ -40,10 +41,21 @@ export function FindingsTab({ projectId, role }: { projectId: string; role?: Use
     } catch (err) {
       setError(operatorError(err, "Unable to load findings."));
     }
+    try {
+      const scans = await apiFetch<{ items?: Array<{ status: string }> } | Array<{ status: string }>>(
+        `/v1/scans?projectId=${projectId}&pageSize=1`,
+      );
+      const latest = Array.isArray(scans) ? scans[0] : scans.items?.[0];
+      setScanStatus(latest?.status ?? null);
+    } catch {
+      /* findings list remains the source of truth */
+    }
   }
 
   useEffect(() => {
     void load();
+    const timer = setInterval(() => void load(), 4000);
+    return () => clearInterval(timer);
   }, [projectId, status, severity]);
 
   const openSelected = useMemo(
@@ -128,6 +140,19 @@ export function FindingsTab({ projectId, role }: { projectId: string; role?: Use
             </TableRow>
           </TableHeader>
           <TableBody>
+            {items.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="text-sm text-muted-foreground">
+                  {scanStatus === "completed"
+                    ? "0 findings, scan completed"
+                    : scanStatus === "failed"
+                      ? "0 findings, scan failed"
+                      : scanStatus === "queued" || scanStatus === "running"
+                        ? "Scan in progress…"
+                        : "No findings yet."}
+                </TableCell>
+              </TableRow>
+            ) : null}
             {items.map((finding) => (
               <TableRow
                 key={finding.id}

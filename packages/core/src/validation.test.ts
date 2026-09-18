@@ -174,6 +174,26 @@ describe("createScanSchema", () => {
     expect(parsed.engine).toBe("orchestrated");
     expect(parsed.trigger).toBe("git_push");
   });
+
+  it("accepts optional dashboard sources as path/content pairs", () => {
+    const parsed = createScanSchema.parse({
+      projectId: validFinding.projectId,
+      engine: "orchestrated",
+      trigger: "manual",
+      sources: [{ path: "apps/security-dashboard/src/app.tsx", content: "export const x = 1;" }],
+    });
+    expect(parsed.sources?.["apps/security-dashboard/src/app.tsx"]).toBe("export const x = 1;");
+  });
+
+  it("rejects a source file that is not ts/tsx/js/jsx", () => {
+    expect(() =>
+      createScanSchema.parse({
+        projectId: validFinding.projectId,
+        engine: "traditional",
+        sources: [{ path: "apps/security-dashboard/note.md", content: "# no" }],
+      }),
+    ).toThrow();
+  });
 });
 
 describe("isTerminalFindingStatus", () => {

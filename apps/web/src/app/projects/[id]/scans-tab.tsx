@@ -11,10 +11,20 @@ export function ScansTab({ projectId, role: _role }: { projectId: string; role?:
   const [scans, setScans] = useState<ApiScan[]>([]);
   const [error, setError] = useState<string | null>(null);
 
+  async function load() {
+    try {
+      const data = await apiFetch<Paginated<ApiScan> | ApiScan[]>(`/v1/scans?projectId=${projectId}&pageSize=50`);
+      setScans(Array.isArray(data) ? data : data.items);
+      setError(null);
+    } catch (err) {
+      setError(operatorError(err, "Unable to load scans."));
+    }
+  }
+
   useEffect(() => {
-    void apiFetch<Paginated<ApiScan> | ApiScan[]>(`/v1/scans?projectId=${projectId}&pageSize=50`)
-      .then((data) => setScans(Array.isArray(data) ? data : data.items))
-      .catch((err) => setError(operatorError(err, "Unable to load scans.")));
+    void load();
+    const timer = setInterval(() => void load(), 4000);
+    return () => clearInterval(timer);
   }, [projectId]);
 
   return (

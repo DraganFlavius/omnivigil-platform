@@ -104,6 +104,7 @@ enum WorkflowTrigger {
   git_pr
   schedule
   onchain
+  manual
 }
 
 enum AlertChannel {

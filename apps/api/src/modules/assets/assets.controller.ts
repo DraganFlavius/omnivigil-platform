@@ -9,11 +9,15 @@ import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
 import { ZodPipe } from "../../common/zod-pipe";
 import { AssetsService } from "./assets.service";
+import { GithubImportService } from "./github-import.service";
 
 @ApiTags("assets")
 @Controller()
 export class AssetsController {
-  constructor(private readonly assets: AssetsService) {}
+  constructor(
+    private readonly assets: AssetsService,
+    private readonly githubImport: GithubImportService,
+  ) {}
 
   @Post("projects/:projectId/assets")
   @Auth("asset:create")
@@ -24,6 +28,20 @@ export class AssetsController {
     @Body(new ZodPipe(createAssetSchema)) body: unknown,
   ) {
     return this.assets.create(user, projectId, body);
+  }
+
+  @Post("projects/:projectId/assets/:assetId/import-github")
+  @Auth("scan:create")
+  @ApiOperation({
+    summary: "Clone an allowlisted GitHub repo server-side and enqueue an orchestrated scan of dashboard sources.",
+  })
+  importGithub(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("projectId", new ParseUUIDPipe({ version: "4" })) projectId: string,
+    @Param("assetId", new ParseUUIDPipe({ version: "4" })) assetId: string,
+    @Body() body: unknown,
+  ) {
+    return this.githubImport.importDashboard(user, projectId, assetId, body);
   }
 
   @Get("projects/:projectId/assets")

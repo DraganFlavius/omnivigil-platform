@@ -142,8 +142,8 @@ export const contractAssetConfigSchema = z
 
 export const sourceFilesSchema = z
   .record(z.string().max(1_500_000))
-  .refine((files) => Object.keys(files).length <= 40, {
-    message: "at most 40 source files",
+  .refine((files) => Object.keys(files).length <= 80, {
+    message: "at most 80 source files",
   })
   .transform((files) => sanitizeSourceMap(files));
 
@@ -314,6 +314,58 @@ export const updateAssetSchema = z
     message: "at least one field is required",
   });
 
+const SCAN_SOURCE_EXTS = [".ts", ".tsx", ".js", ".jsx"] as const;
+const MAX_SCAN_SOURCE_FILES = 80;
+const MAX_SCAN_SOURCE_BYTES = 200_000;
+const MAX_SCAN_SOURCE_TOTAL_BYTES = 4_000_000;
+
+export const scanSourceEntrySchema = z.object({
+  path: z.string().min(1).max(512),
+  content: z.string().max(MAX_SCAN_SOURCE_BYTES),
+});
+
+export const scanSourcesSchema = z
+  .array(scanSourceEntrySchema)
+  .max(MAX_SCAN_SOURCE_FILES)
+  .superRefine((files, ctx) => {
+    let total = 0;
+    for (const [index, file] of files.entries()) {
+      const bytes = Buffer.byteLength(file.content, "utf8");
+      total += bytes;
+      if (bytes > MAX_SCAN_SOURCE_BYTES) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `source file exceeds 200KB`,
+          path: [index, "content"],
+        });
+      }
+      const lower = file.path.toLowerCase();
+      if (!SCAN_SOURCE_EXTS.some((ext) => lower.endsWith(ext))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "source path must end in .ts .tsx .js or .jsx",
+          path: [index, "path"],
+        });
+      }
+    }
+    if (total > MAX_SCAN_SOURCE_TOTAL_BYTES) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "source files exceed 4MB total" });
+    }
+  })
+  .transform((files) => sanitizeSourceMap(Object.fromEntries(files.map((file) => [file.path, file.content]))));
+
+export const importGithubSchema = z
+  .object({
+    ref: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^[A-Za-z0-9._/-]+$/, "illegal ref")
+      .optional(),
+    url: z.string().trim().max(2048).optional(),
+  })
+  .strict();
+
 export const createScanSchema = z.object({
   projectId: uuidSchema,
   assetId: uuidSchema.optional(),
@@ -322,6 +374,7 @@ export const createScanSchema = z.object({
   profile: z.enum(SCAN_PROFILES).optional(),
   /** Queue weight 1–10. Higher values pre-empt routine scans. */
   priorityWeight: z.number().int().min(1).max(10).optional(),
+  sources: scanSourcesSchema.optional(),
 });
 
 export const listScansQuerySchema = z.object({

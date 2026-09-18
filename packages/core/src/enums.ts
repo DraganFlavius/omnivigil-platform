@@ -84,7 +84,7 @@ export const WORKFLOW_STAGES = [
 ] as const;
 export type WorkflowStage = (typeof WORKFLOW_STAGES)[number];
 
-export const WORKFLOW_TRIGGERS = ["api", "git_push", "git_pr", "schedule", "onchain"] as const;
+export const WORKFLOW_TRIGGERS = ["api", "git_push", "git_pr", "schedule", "onchain", "manual"] as const;
 export type WorkflowTrigger = (typeof WORKFLOW_TRIGGERS)[number];
 
 export const WATCH_CADENCES = ["hourly", "daily", "weekly"] as const;

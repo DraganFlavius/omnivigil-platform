@@ -25,6 +25,27 @@ export class ScansService {
 
   async create(principal: AuthenticatedPrincipal, input: unknown): Promise<Scan> {
     const data = createScanSchema.parse(input);
+    if (data.sources) {
+      if (!data.assetId) {
+        throw new AppError("validation_error", "sources require assetId");
+      }
+      await this.prisma.withTenant(principal.tenantId, async (tx) => {
+        const asset = await tx.asset.findFirst({
+          where: {
+            id: data.assetId,
+            projectId: data.projectId,
+            tenantId: principal.tenantId,
+            deletedAt: null,
+          },
+        });
+        if (!asset) throw new AppError("not_found", "asset not found");
+        const prior = (asset.config ?? {}) as Record<string, unknown>;
+        await tx.asset.update({
+          where: { id: asset.id },
+          data: { config: { ...prior, sources: data.sources } as object, updatedBy: principal.userId },
+        });
+      });
+    }
     return this.enqueue({
       tenantId: principal.tenantId,
       userId: principal.userId,
