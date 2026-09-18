@@ -29,11 +29,14 @@ export function clearToken(): void {
 
 export async function persistSession(token: string, csrf?: string): Promise<void> {
   setSignedInFlag(csrf);
-  await fetch("/api/session", {
+  const response = await fetch("/api/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token }),
   });
+  if (!response.ok) {
+    throw new Error("Unable to persist session.");
+  }
 }
 
 export async function endSession(): Promise<void> {

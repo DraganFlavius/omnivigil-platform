@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res } from "@nestjs/common";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { createApiKeySchema, createTenantSchema, loginSchema, oidcLoginSchema, switchTenantSchema, type AuthenticatedPrincipal } from "@omnivigil/core";
 import type { Request, Response } from "express";
@@ -28,6 +28,7 @@ export class AuthController {
   }
 
   @Post("login")
+  @HttpCode(200)
   @ApiOperation({ summary: "Authenticate with email and password." })
   @ApiOkResponse({ description: "JWT issued." })
   async login(
