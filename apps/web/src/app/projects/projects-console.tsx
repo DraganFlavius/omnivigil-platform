@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiFetch } from "@/lib/api";
-import { can, operatorError } from "@/lib/operator";
+import { ApiError, apiFetch } from "@/lib/api";
+import { can } from "@/lib/operator";
 import { usePrincipal } from "@/lib/use-principal";
 import type { ApiProject } from "@/lib/types";
 
@@ -19,13 +19,19 @@ export function ProjectsConsole() {
   const [name, setName] = useState("");
   const [pending, setPending] = useState(false);
 
+  function surfaceError(err: unknown, fallback: string): string {
+    if (err instanceof ApiError) return `${err.status} ${err.code}`;
+    if (err instanceof Error && err.message === "Failed to fetch") return "network";
+    return fallback;
+  }
+
   async function load() {
     try {
       const rows = await apiFetch<ApiProject[]>("/v1/projects");
       setProjects(rows);
       setError(null);
     } catch (err) {
-      setError(operatorError(err, "Unable to load projects."));
+      setError(surfaceError(err, "Unable to load projects."));
       setProjects([]);
     }
   }
@@ -45,7 +51,7 @@ export function ProjectsConsole() {
       setName("");
       await load();
     } catch (err) {
-      setError(operatorError(err, "Unable to create project."));
+      setError(surfaceError(err, "Unable to create project."));
     } finally {
       setPending(false);
     }

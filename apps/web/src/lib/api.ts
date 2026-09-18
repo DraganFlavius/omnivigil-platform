@@ -12,6 +12,13 @@ export class ApiError extends Error {
   }
 }
 
+function requestUrl(path: string): string {
+  if (typeof window !== "undefined") {
+    return `/api${path}`;
+  }
+  return `${apiBaseUrl()}${path}`;
+}
+
 export async function apiFetch<T>(
   path: string,
   init: RequestInit & { token?: string } = {},
@@ -21,9 +28,9 @@ export async function apiFetch<T>(
   const method = (rest.method ?? "GET").toString().toUpperCase();
   const bearer =
     token && (token.includes(".") || token.startsWith("ovig_")) ? token : undefined;
-  const response = await fetch(`${apiBaseUrl()}${path}`, {
+  const response = await fetch(requestUrl(path), {
     ...rest,
-    credentials: "include",
+    credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
       ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
