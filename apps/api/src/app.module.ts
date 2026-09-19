@@ -24,6 +24,7 @@ import { EvidencePacksModule } from "./modules/evidence/evidence-packs.module";
 import { IngestModule } from "./modules/ingest/ingest.module";
 import { MembersModule } from "./modules/members/members.module";
 import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
+import { sharedPinoHttpRedaction } from "./observability/pino-redact";
 
 @Module({
   imports: [
@@ -45,15 +46,7 @@ import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
           const spanContext = span.spanContext();
           return { trace_id: spanContext.traceId, span_id: spanContext.spanId };
         },
-        redact: {
-          paths: [
-            "req.headers.authorization",
-            "req.headers[\"x-api-key\"]",
-            "req.headers[\"x-omnivigil-ingest-key\"]",
-            "req.headers[\"x-omnivigil-signature\"]",
-          ],
-          censor: "[redacted]",
-        },
+        ...sharedPinoHttpRedaction(),
         transport:
           process.env.NODE_ENV === "production"
             ? undefined

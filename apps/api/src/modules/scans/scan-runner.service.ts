@@ -291,7 +291,7 @@ export class ScanRunnerService {
       );
     }
     const configForChild = bytecode ? { ...parsed.data, bytecode } : parsed.data;
-    const assetForChild: Asset = { ...asset, config: configForChild };
+    const assetForChild = { ...asset, config: configForChild } as Asset;
     // Never pass rpcUrl into the child (v1 = eth_getCode in the worker only).
     return runAssetInEngineChild({
       tenantId,
