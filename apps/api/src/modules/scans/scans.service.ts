@@ -15,6 +15,9 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { enforcePilotScanQuota } from "../tenants/pilot-quota";
 import { insertQueuedScan } from "./scan-enqueue";
 import { assertAssetOwnershipForScan } from "./scan-ownership";
+import { assetHasScanSources, scanNoSourcesError } from "./scan-errors";
+
+const SOURCEFUL_TYPES = new Set(["web_app", "api", "repository"]);
 
 export interface ScanPage {
   items: Scan[];
@@ -104,6 +107,13 @@ export class ScansService {
             "validation_error",
             "traditional engine cannot scan contract assets; use the blockchain engine",
           );
+        }
+        if (
+          (opts.engine === "traditional" || opts.engine === "orchestrated") &&
+          SOURCEFUL_TYPES.has(asset.type) &&
+          !assetHasScanSources(asset.config)
+        ) {
+          throw scanNoSourcesError();
         }
       }
       return insertQueuedScan(tx, {

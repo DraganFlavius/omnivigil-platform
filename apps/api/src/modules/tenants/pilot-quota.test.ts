@@ -175,14 +175,19 @@ describe("ScansService.create pilot quota", () => {
             tenant: { findFirst: async () => ({ pilotEndsAt: null }) },
             scan: { count: async () => 99, create: async () => created },
             project: { findFirst: async () => ({ id: projectId, tenantId, deletedAt: null }) },
-            asset: { findFirst: async () => ({
-              id: assetId,
-              projectId,
-              tenantId,
-              type: "web_app",
-              deletedAt: null,
-              ownershipStatus: "verified",
-            }) },
+            asset: {
+              findFirst: async () => ({
+                id: assetId,
+                projectId,
+                tenantId,
+                type: "web_app",
+                deletedAt: null,
+                ownershipStatus: "verified",
+                config: {
+                  sources: { "apps/security-dashboard/page.tsx": "export default function Page(){}" },
+                },
+              }),
+            },
             auditEvent: { create: async () => ({}) },
           } as never),
       } as never,

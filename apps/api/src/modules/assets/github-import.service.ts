@@ -67,7 +67,9 @@ export class GithubImportService {
       cloneRoot = await cloneAllowlistedRepo(allowlist, ref);
       const files = collectDashboardSources(cloneRoot);
       if (files.length === 0) {
-        throw new AppError("unprocessable", "no dashboard source files matched the allowlist");
+        throw new AppError("unprocessable", "no dashboard source files matched the allowlist", {
+          scanErrorCode: "scan_no_sources",
+        });
       }
       const sources = scanSourcesSchema.parse(files);
       const prior = (asset.config ?? {}) as Record<string, unknown>;

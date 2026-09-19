@@ -11,6 +11,17 @@ export const WORKER_DOWN_BANNER = "Worker is not running. Scans will stay queued
 
 const ACTIVE = new Set(["queued", "running"]);
 
+export function failedScanErrorLine(scan: {
+  status: string;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+}): string {
+  if (scan.status !== "failed") return "";
+  const code = scan.errorCode?.trim();
+  const message = (scan.errorMessage || "failed").trim();
+  return code ? `${code}: ${message}` : message;
+}
+
 function iso(value: string | Date | null | undefined): string {
   if (!value) return "—";
   return typeof value === "string" ? value : new Date(value).toISOString();
@@ -89,7 +100,11 @@ export function ScansTab({ projectId, role: _role }: { projectId: string; role?:
               <TableCell>{scan.attempts}</TableCell>
               <TableCell className="text-xs text-muted-foreground">{iso(scan.startedAt)}</TableCell>
               <TableCell className="text-xs text-destructive">
-                {scan.status === "failed" ? scan.errorMessage || "failed" : ""}
+                {scan.status === "failed" ? (
+                  <span className="block text-destructive">{failedScanErrorLine(scan)}</span>
+                ) : (
+                  ""
+                )}
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">{iso(scan.createdAt)}</TableCell>
             </TableRow>

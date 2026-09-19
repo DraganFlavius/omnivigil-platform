@@ -29,6 +29,7 @@ import {
   setQueueDepth,
   workersActive,
 } from "../../observability/metrics";
+import { classifyScanFailure } from "./scan-errors";
 
 const TRADITIONAL_TYPES = new Set(["web_app", "api", "repository", "infrastructure"]);
 
@@ -198,16 +199,16 @@ export class ScanRunnerService {
       await this.dispatchAlerts(tenantId, persisted.alerts);
     } catch (error) {
       observeScan(scan.engine, "failed", (Date.now() - started) / 1000);
-      const message = error instanceof Error ? error.message : String(error);
-      this.log.warn(`scan ${scanId} failed: ${message}`);
+      const classified = classifyScanFailure(error);
+      this.log.warn(`scan ${scanId} failed: ${classified.errorCode}`);
       const nextStatus = decideScanFailureStatus(scan.attempts);
       await this.prisma.withTenant(tenantId, async (tx) => {
         await tx.scan.update({
           where: { id: scanId },
           data: {
             status: nextStatus,
-            errorMessage: message.slice(0, 2000),
-            errorCode: nextStatus === "failed" ? "scan_failed" : "scan_retry",
+            errorMessage: classified.errorMessage,
+            errorCode: nextStatus === "failed" ? classified.errorCode : "scan_retry",
             completedAt: nextStatus === "failed" ? new Date() : null,
             leaseOwner: null,
             leaseUntil: null,
@@ -218,7 +219,7 @@ export class ScanRunnerService {
           where: { tenantId, scanId },
           data: {
             status: nextStatus === "failed" ? "failed" : "queued",
-            errorMessage: message.slice(0, 2000),
+            errorMessage: classified.errorMessage,
             completedAt: nextStatus === "failed" ? new Date() : null,
           },
         });
@@ -229,7 +230,12 @@ export class ScanRunnerService {
             action: "scan.failed",
             entityType: "scan",
             entityId: scanId,
-            metadata: { message: message.slice(0, 500), attempts: scan.attempts, nextStatus },
+            metadata: {
+              errorCode: classified.errorCode,
+              message: classified.errorMessage,
+              attempts: scan.attempts,
+              nextStatus,
+            },
           },
         });
       });
@@ -280,6 +286,7 @@ export class ScanRunnerService {
       throw new AppError(
         "validation_error",
         "contract asset needs sources, bytecode, or rpcUrl for a blockchain scan",
+        { scanErrorCode: "scan_no_sources" },
       );
     }
     return runAssetInEngineChild({

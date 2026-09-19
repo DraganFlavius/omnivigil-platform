@@ -81,3 +81,29 @@ describe("ScansService.create ownership gate", () => {
     }
   });
 });
+
+describe("ScansService.create empty sources", () => {
+  it("verified web_app with no sources → 422 scan_no_sources before enqueue", async () => {
+    const service = new ScansService(
+      prismaWithAsset({
+        id: assetId,
+        projectId,
+        tenantId,
+        type: "web_app",
+        deletedAt: null,
+        ownershipStatus: "verified",
+        config: { baseUrl: "https://app.example.com", environment: "production" },
+      }) as never,
+      { get: () => false } as never,
+    );
+    try {
+      await service.create(principal, { projectId, assetId, engine: "traditional" });
+      throw new Error("expected unprocessable");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AppError);
+      expect((error as AppError).code).toBe("unprocessable");
+      expect((error as AppError).httpStatus).toBe(422);
+      expect((error as AppError).details).toMatchObject({ scanErrorCode: "scan_no_sources" });
+    }
+  });
+});

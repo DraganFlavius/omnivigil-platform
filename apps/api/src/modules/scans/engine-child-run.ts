@@ -38,20 +38,28 @@ export function parseEngineChildOutputFile(filePath: string): EngineChildOutput 
   try {
     raw = readFileSync(filePath, "utf8");
   } catch {
-    throw new AppError("unprocessable", "engine child produced no findings file");
+    throw new AppError("unprocessable", "engine child produced no findings file", {
+      scanErrorCode: "scan_invalid_output",
+    });
   }
   if (Buffer.byteLength(raw, "utf8") > MAX_FINDINGS_FILE_BYTES) {
-    throw new AppError("unprocessable", "engine child findings file exceeds size limit");
+    throw new AppError("unprocessable", "engine child findings file exceeds size limit", {
+      scanErrorCode: "scan_invalid_output",
+    });
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new AppError("unprocessable", "engine child wrote invalid findings JSON");
+    throw new AppError("unprocessable", "engine child wrote invalid findings JSON", {
+      scanErrorCode: "scan_invalid_output",
+    });
   }
   const result = engineChildOutputSchema.safeParse(parsed);
   if (!result.success) {
-    throw new AppError("unprocessable", "engine child findings JSON failed validation");
+    throw new AppError("unprocessable", "engine child findings JSON failed validation", {
+      scanErrorCode: "scan_invalid_output",
+    });
   }
   return result.data;
 }
@@ -97,16 +105,16 @@ export async function runAssetInEngineChild(args: {
     writeFileSync(jobPath, JSON.stringify(job), { encoding: "utf8", mode: 0o600 });
     const spawned = await runEngineChildNode(scriptPath, jobPath, { cwd: dir });
     if (spawned.detail === "timeout") {
-      throw new AppError("internal", "engine child timed out");
+      throw new AppError("internal", "engine child timed out", { scanErrorCode: "scan_timeout" });
     }
     if (!spawned.available) {
-      throw new AppError("internal", spawned.stderr.slice(0, 500) || "engine child spawn failed");
+      throw new AppError("internal", "engine child spawn failed", { scanErrorCode: "scan_child_exit" });
     }
     if (spawned.code !== 0) {
-      throw new AppError(
-        "internal",
-        `engine child exited ${spawned.code}: ${spawned.stderr.slice(0, 500)}`,
-      );
+      throw new AppError("internal", "engine child exited with a non-zero status", {
+        scanErrorCode: "scan_child_exit",
+        exitCode: spawned.code,
+      });
     }
     const output = parseEngineChildOutputFile(outputPath);
     return {

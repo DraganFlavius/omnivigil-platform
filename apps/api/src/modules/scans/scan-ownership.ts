@@ -6,5 +6,7 @@ export function assertAssetOwnershipForScan(
 ): void {
   if (asset.ownershipStatus === "verified") return;
   if (allowUnverified) return;
-  throw new AppError("forbidden", "asset ownership is not verified");
+  throw new AppError("forbidden", "asset ownership is not verified", {
+    scanErrorCode: "scan_ownership",
+  });
 }
