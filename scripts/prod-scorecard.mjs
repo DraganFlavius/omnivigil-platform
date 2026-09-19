@@ -29,10 +29,11 @@ export const PASS_ROWS = /** @type {const} */ ([
   "self_scan_script",
   "ingest_replay_postgres",
   "api_worker_non_root",
+  "engine_child_runsc_linux",
 ]);
 
 export const RESIDUAL_ROWS = /** @type {const} */ ([
-  "engine_child_same_os_user",
+  "engine_child_host_non_linux",
   "email_sink_log_default",
   "oidc_jit_off_no_scim",
   "no_customer_managed_kms",
@@ -252,9 +253,34 @@ export const ROWS = [
     },
   },
   {
-    id: "engine_child_same_os_user",
+    id: "engine_child_runsc_linux",
+    status: "PASS",
+    label: "Engine child runsc path exists + CI linux test",
+    evidence: "scripts/runsc-engine-child.sh",
+    check(ctx) {
+      const miss = needFile(ctx, this.evidence);
+      if (miss) return miss;
+      const wrapper = ctx.read(this.evidence) ?? "";
+      if (!wrapper.includes("runsc") || !wrapper.includes("network=none")) {
+        return "wrapper missing runsc --network=none";
+      }
+      const wf = ".github/workflows/ci.yml";
+      const wfMiss = needFile(ctx, wf);
+      if (wfMiss) return wfMiss;
+      const yaml = ctx.read(wf) ?? "";
+      if (!yaml.includes("OMNIVIGIL_SANDBOX_RUNTIME=runsc") && !yaml.includes("OMNIVIGIL_SANDBOX_RUNTIME: runsc")) {
+        return "ci.yml missing OMNIVIGIL_SANDBOX_RUNTIME=runsc step";
+      }
+      if (!yaml.includes("runsc") || !yaml.includes("gvisor")) {
+        return "ci.yml missing pinned runsc install";
+      }
+      return null;
+    },
+  },
+  {
+    id: "engine_child_host_non_linux",
     status: "RESIDUAL",
-    label: "Engine child same OS user (no gVisor)",
+    label: "Windows/Darwin host runtime; no user namespace on those OS",
     evidence: "docs/adr/0010-worker-isolation.md",
     check: () => null,
   },

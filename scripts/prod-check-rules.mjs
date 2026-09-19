@@ -36,6 +36,7 @@ export const PROD_CHECK_IDS = [
   "source_repo_allowlist",
   "cookie_secure",
   "engine_child",
+  "sandbox_fallback",
 ];
 
 export const ENGINE_CHILD_RELATIVE = "apps/api/dist/engine-child.js";
@@ -298,6 +299,20 @@ export function checkEngineChild(options = {}) {
   return result("engine_child", "WARN", `${ENGINE_CHILD_RELATIVE} missing (dry-run; not built)`);
 }
 
+/** Production + OMNIVIGIL_SANDBOX_FALLBACK=host is an explicit WARN (dev-only escape hatch). */
+export function checkSandboxFallback(env) {
+  const nodeEnv = firstPresent(env, ["NODE_ENV"]);
+  const fallback = firstPresent(env, ["OMNIVIGIL_SANDBOX_FALLBACK"]).trim();
+  if (nodeEnv === "production" && fallback === "host") {
+    return result(
+      "sandbox_fallback",
+      "WARN",
+      "OMNIVIGIL_SANDBOX_FALLBACK=host in production (dev escape hatch; not silent)",
+    );
+  }
+  return result("sandbox_fallback", "PASS", "no production host fallback for runsc");
+}
+
 export function evaluateProdChecks(env, options = {}) {
   const checks = [
     checkDbRole(env),
@@ -308,6 +323,7 @@ export function evaluateProdChecks(env, options = {}) {
     checkSourceRepoAllowlist(env),
     checkCookieSecure(env),
     checkEngineChild(options),
+    checkSandboxFallback(env),
   ];
   const failed = checks.some((c) => c.status === "FAIL");
   return { ok: !failed, checks };

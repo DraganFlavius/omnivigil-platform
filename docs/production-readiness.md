@@ -17,7 +17,8 @@ Operator scorecard. Status is `PASS`, `FAIL`, or `RESIDUAL`. Evidence is a repo 
 | self-scan script exists | PASS | `scripts/security-self-scan.mjs` |
 | Ingest replay store is Postgres | PASS | `apps/api/prisma/migrations/20260919210000_ingest_replays/migration.sql` |
 | api/worker containers non-root | PASS | `docker-compose.prod-sim.yml` |
-| Engine child same OS user (no gVisor) | RESIDUAL | `docs/adr/0010-worker-isolation.md` |
+| Engine child runsc path exists + CI linux test | PASS | `scripts/runsc-engine-child.sh` |
+| Windows/Darwin host runtime; no user namespace on those OS | RESIDUAL | `docs/adr/0010-worker-isolation.md` |
 | Email sink is log unless SMTP/WEBHOOK set | RESIDUAL | `apps/api/src/modules/destinations/mailer.ts` |
 | OIDC JIT off (no SCIM) | RESIDUAL | `apps/api/src/modules/auth/auth.service.ts` |
 | No customer-managed KMS | RESIDUAL | `infra/terraform/modules/kms/` |

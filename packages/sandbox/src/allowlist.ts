@@ -1,5 +1,7 @@
 /** Analyzer / decompiler binaries that may run inside the sandbox. Never a shell, curl, or network client.
- *  The analysis engine child is spawned as `process.execPath engine-child.js`, not via this list.
+ * The analysis engine child is spawned as `process.execPath engine-child.js` (host)
+ * or via `scripts/runsc-engine-child.sh` / runsc when OMNIVIGIL_SANDBOX_RUNTIME=runsc,
+ * not via this analyzer allowlist.
  */
 export const ALLOWED_ANALYZERS = [
   "slither",

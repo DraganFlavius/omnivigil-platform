@@ -24,7 +24,10 @@ export const envSchema = z.object({
   OMNIVIGIL_SECRETS_PROVIDER: z.enum(["env", "vault", "aws"]).optional().default("env"),
   OMNIVIGIL_JWT_SECRET_REF: z.string().optional().default(""),
   OMNIVIGIL_API_KEY_PEPPER_REF: z.string().optional().default(""),
-  OMNIVIGIL_SANDBOX_RUNTIME: z.enum(["process", "gvisor", "firecracker"]).optional().default("process"),
+  OMNIVIGIL_SANDBOX_RUNTIME: z
+    .enum(["process", "gvisor", "firecracker", "host", "runsc"])
+    .optional()
+    .default("process"),
   OMNIVIGIL_WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(32).optional().default(4),
   OMNIVIGIL_RATE_LIMIT_TENANT_PER_MIN: z.coerce.number().int().positive().optional().default(300),
   OMNIVIGIL_RATE_LIMIT_USER_PER_MIN: z.coerce.number().int().positive().optional().default(120),

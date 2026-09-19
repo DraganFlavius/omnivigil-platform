@@ -13,7 +13,7 @@ Fresh Postgres volume runs `scripts/compose/init-app-role.sh` (LOGIN `omnivigil_
 
 ## Migrate
 
-`migrate` uses `MIGRATE_DATABASE_URL` (table owner `omnivigil`) → `prisma migrate deploy`, then exits. The migrate image runs as uid `65532` (Dockerfile `USER`), not root. API/worker never use the owner URL; compose sets `user: "65532:65532"` for api and worker (engine-child shares that uid — still RESIDUAL vs gVisor).
+`migrate` uses `MIGRATE_DATABASE_URL` (table owner `omnivigil`) → `prisma migrate deploy`, then exits. The migrate image runs as uid `65532` (Dockerfile `USER`), not root. API/worker never use the owner URL; compose sets `user: "65532:65532"` for api and worker. Engine-child defaults to host spawn as that same uid; set `OMNIVIGIL_SANDBOX_RUNTIME=runsc` (Linux + runsc installed) for gVisor. Windows/Darwin host runtime remains RESIDUAL.
 
 ## Health
 

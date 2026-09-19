@@ -31,9 +31,26 @@ export const DEFAULT_LIMITS: SandboxLimits = {
 
 const SHELL_META = /[|&;`$<>\n\r]/;
 
+export type EngineChildRuntime = "host" | "runsc";
+
 export function resolveRuntime(raw?: string): SandboxRuntime {
   if (raw === "gvisor" || raw === "firecracker" || raw === "process") return raw;
+  if (raw === "runsc") return "gvisor";
+  if (raw === "host") return "process";
   return "process";
+}
+
+/** Engine-child isolation: only exact `runsc` opts into gVisor; everything else stays host spawn. */
+export function resolveEngineChildRuntime(
+  raw: string | undefined = process.env.OMNIVIGIL_SANDBOX_RUNTIME,
+): EngineChildRuntime {
+  return raw === "runsc" ? "runsc" : "host";
+}
+
+export function allowEngineChildHostFallback(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return env.OMNIVIGIL_SANDBOX_FALLBACK === "host";
 }
 
 export function sandboxWorkRoot(): string {

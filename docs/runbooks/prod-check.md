@@ -11,7 +11,7 @@ Run `pnpm prod:check --env <dry-run.env>` (or `PROD_CHECK_ENV=<file> pnpm prod:c
 
 Exit 1: that env would boot unsafe (wrong DB user, toy/example secrets, `OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS=true`, OIDC redirect not https, allowlist host not github.com or a raw IP, `NODE_ENV` not production, or missing `apps/api/dist/engine-child.js` when CI/`--require-engine-child` is set). Do not skip the check.
 
-WARN with exit 0: OIDC issuer unset (allowed) or engine-child missing in a local dry-run before build.
+WARN with exit 0: OIDC issuer unset (allowed), engine-child missing in a local dry-run before build, or `OMNIVIGIL_SANDBOX_FALLBACK=host` when `NODE_ENV=production`.
 
 ## Migrations
 

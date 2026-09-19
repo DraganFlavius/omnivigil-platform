@@ -63,6 +63,25 @@ jobs:
           "$HOME/bin/solc" --version
       - name: Unit and integration tests
         run: pnpm test
+      - name: Install pinned runsc
+        run: |
+          # Pin gVisor release-20260914.0 (Linux x86_64).
+          # Artifact gvisor-x86_64.tar.bz2 SHA256 94a1b9716797efcb0b348fc3283ddaa1ee5c7898b61eeccb08ee9ac7dc903c15
+          # https://github.com/google/gvisor/releases/tag/release-20260914.0
+          # Do not install Slither, Mythril, Aderyn, or Halmos on this job.
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o /tmp/gvisor.tar.bz2 \
+            "https://github.com/google/gvisor/releases/download/release-20260914.0/gvisor-x86_64.tar.bz2"
+          echo "94a1b9716797efcb0b348fc3283ddaa1ee5c7898b61eeccb08ee9ac7dc903c15  /tmp/gvisor.tar.bz2" | sha256sum -c -
+          tar -xjf /tmp/gvisor.tar.bz2 -C "$HOME/bin" runsc gvisor-bin
+          chmod +x "$HOME/bin/runsc"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          "$HOME/bin/runsc" --version
+      - name: Engine-child runsc smoke
+        env:
+          OMNIVIGIL_SANDBOX_RUNTIME: runsc
+          OMNIVIGIL_RUNSC_WRAPPER: ${{ github.workspace }}/scripts/runsc-engine-child.sh
+        run: pnpm --filter @omnivigil/sandbox exec vitest run src/runsc-smoke.test.ts
       - name: SBOM (CycloneDX + SPDX)
         run: pnpm run generate-sbom
       - name: Dogfood self-scan
