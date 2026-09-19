@@ -10,10 +10,13 @@ SET next_run_at = CASE w.cadence
 FROM (
   SELECT s.id
   FROM public.watches s
+  INNER JOIN public.tenants t ON t.id = s.tenant_id
   WHERE s.disabled_at IS NULL
     AND s.next_run_at <= pg_catalog.now()
+    AND t.deleted_at IS NULL
+    AND t.status = 'active'
   ORDER BY s.next_run_at ASC
-  FOR UPDATE SKIP LOCKED
+  FOR UPDATE OF s SKIP LOCKED
   LIMIT GREATEST(1, LEAST(COALESCE(p_limit, 10), 50))
 ) AS due
 WHERE w.id = due.id

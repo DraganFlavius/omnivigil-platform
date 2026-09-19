@@ -208,11 +208,17 @@ export const createTenantSchema = z.object({
 export const updateTenantSchema = z
   .object({
     name: z.string().trim().min(2).max(120).optional(),
-    status: z.enum(TENANT_STATUSES).optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "at least one field is required",
   });
+
+/** Owner self-offboard / reactivate. Uses TenantStatus active | suspended. */
+export const updateTenantStatusSchema = z
+  .object({
+    status: z.enum(TENANT_STATUSES),
+  })
+  .strict();
 
 export const loginSchema = z.object({
   email: z.string().email().max(320).transform((value) => value.toLowerCase()),

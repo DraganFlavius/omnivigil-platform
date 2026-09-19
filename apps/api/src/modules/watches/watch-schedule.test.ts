@@ -10,9 +10,11 @@ import { WatchSchedulerService } from "./watch-scheduler.service";
 import type { ClaimedWatch } from "./watch-schedule";
 
 describe("watch claim SQL", () => {
-  it("claims due watches with FOR UPDATE SKIP LOCKED and advances next_run_at", () => {
-    expect(CLAIM_DUE_WATCHES_SQL).toMatch(/FOR UPDATE SKIP LOCKED/);
+  it("claim SQL joins tenants and requires status active", () => {
+    expect(CLAIM_DUE_WATCHES_SQL).toMatch(/FOR UPDATE(?: OF \w+)? SKIP LOCKED/);
     expect(CLAIM_DUE_WATCHES_SQL).toMatch(/next_run_at <= pg_catalog\.now\(\)/);
+    expect(CLAIM_DUE_WATCHES_SQL).toMatch(/INNER JOIN public\.tenants/);
+    expect(CLAIM_DUE_WATCHES_SQL).toMatch(/t\.status = 'active'/);
     expect(CLAIM_DUE_WATCHES_CALL).toContain("claim_due_watches");
   });
 });
@@ -92,6 +94,7 @@ describe("WatchSchedulerService", () => {
     const prisma = {
       withTenant: async (_tid: string, fn: (tx: never) => Promise<unknown>) =>
         fn({
+          tenant: { findFirst: async () => ({ status: "active" }) },
           scan: {
             findFirst: async () => ({ id: "existing-queued" }),
             count: async () => 0,

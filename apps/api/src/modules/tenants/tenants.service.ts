@@ -3,6 +3,7 @@ import {
   AppError,
   updateTenantSchema,
   updateTenantSettingsSchema,
+  updateTenantStatusSchema,
   type AuthenticatedPrincipal,
   type Tenant,
 } from "@omnivigil/core";
@@ -48,10 +49,49 @@ export class TenantsService {
       where: { id },
       data: {
         name: data.name,
+        updatedBy: principal.userId,
+      },
+    });
+    return toTenant(updated);
+  }
+
+  /** Owner self-offboard / reactivate. Uses TenantStatus active | suspended. */
+  async updateStatus(principal: AuthenticatedPrincipal, id: string, input: unknown): Promise<Tenant> {
+    if (id !== principal.tenantId) {
+      throw new AppError("not_found", "tenant not found");
+    }
+    if (principal.role !== "owner") {
+      throw new AppError("forbidden", "only the tenant owner can change status");
+    }
+    const data = updateTenantStatusSchema.parse(input);
+    const row = await this.prisma.tenant.findFirst({
+      where: { id, deletedAt: null },
+    });
+    if (!row) {
+      throw new AppError("not_found", "tenant not found");
+    }
+    const previous = row.status;
+    const updated = await this.prisma.tenant.update({
+      where: { id },
+      data: {
         status: data.status,
         updatedBy: principal.userId,
       },
     });
+    if (previous !== data.status) {
+      await this.prisma.withTenant(principal.tenantId, (tx) =>
+        tx.auditEvent.create({
+          data: {
+            tenantId: principal.tenantId,
+            actorUserId: principal.userId,
+            action: "tenant.status_changed",
+            entityType: "tenant",
+            entityId: id,
+            metadata: { from: previous, to: data.status },
+          },
+        }),
+      );
+    }
     return toTenant(updated);
   }
 

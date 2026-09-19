@@ -30,6 +30,17 @@ export class WatchSchedulerService {
 
   async processClaimed(watch: ClaimedWatch): Promise<void> {
     await this.prisma.withTenant(watch.tenantId, async (tx) => {
+      const tenant = await tx.tenant.findFirst({
+        where: { id: watch.tenantId, deletedAt: null },
+        select: { status: true },
+      });
+      if (!tenant || tenant.status !== "active") {
+        await tx.watch.update({
+          where: { id: watch.id },
+          data: { lastStatus: "skipped_tenant_disabled" },
+        });
+        return;
+      }
       const inflight = await tx.scan.findFirst({
         where: {
           tenantId: watch.tenantId,

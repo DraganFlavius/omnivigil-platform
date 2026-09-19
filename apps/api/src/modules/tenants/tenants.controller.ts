@@ -4,10 +4,12 @@ import {
   createTenantSchema,
   updateTenantSchema,
   updateTenantSettingsSchema,
+  updateTenantStatusSchema,
   type AuthenticatedPrincipal,
 } from "@omnivigil/core";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
+import { Roles } from "../../common/roles.decorator";
 import { ZodPipe } from "../../common/zod-pipe";
 import { AuthService } from "../auth/auth.service";
 import { TenantsService } from "./tenants.service";
@@ -40,6 +42,18 @@ export class TenantsController {
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
   ) {
     return this.tenants.get(user, id);
+  }
+
+  @Patch(":id/status")
+  @Auth("tenant:update")
+  @Roles("owner")
+  @ApiOperation({ summary: "Owner-only: set tenant status (active | suspended) for day-14 self-offboard." })
+  updateStatus(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body(new ZodPipe(updateTenantStatusSchema)) body: unknown,
+  ) {
+    return this.tenants.updateStatus(user, id, body);
   }
 
   @Patch(":id/settings")

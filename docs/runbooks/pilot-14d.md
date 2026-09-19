@@ -46,9 +46,9 @@ Customer: create a `web_app` asset, then `POST /v1/projects/:projectId/assets/:a
 
 ## Day 14 disable
 
-`TenantStatus` is `active` | `suspended`. Login and API keys already reject `suspended`. No new superadmin UI.
+`TenantStatus` is `active` | `suspended`. Non-active tenants get HTTP 403 `tenant_disabled` on login, OIDC, and every authenticated request (including existing cookies). Watches are not claimed for suspended tenants.
 
-- Owner/admin: `PATCH /v1/tenants/:id` `{ "status": "suspended" }` (`tenant:update`)
+- Owner: `PATCH /v1/tenants/:id/status` `{ "status": "suspended" }` (audits `tenant.status_changed`)
 - SQL (table-owner): `UPDATE tenants SET status = 'suspended' WHERE id = '<uuid>';`
 
 Do not NULL `pilot_ends_at` to end the trial (that would lift quotas if the tenant is reactivated).

@@ -25,6 +25,7 @@ import { randomBytes } from "node:crypto";
 import { isUniqueViolation } from "../../common/http";
 import { toPrincipal, toTenant, toUser } from "../../common/mappers";
 import { PrismaService } from "../../prisma/prisma.service";
+import { assertTenantActive } from "../tenants/tenant-active";
 import { DEFAULT_API_KEY_SCOPES } from "./membership";
 
 interface JwtPayload {
@@ -173,9 +174,7 @@ export class AuthService {
     const tenant = await this.prisma.tenant.findFirst({
       where: { id: user.tenantId, deletedAt: null },
     });
-    if (!tenant || tenant.status !== "active") {
-      throw new AppError("forbidden", "tenant is not active");
-    }
+    assertTenantActive(tenant);
     const membership = await this.prisma.withTenant(user.tenantId, (tx) =>
       tx.tenantMembership.findUnique({
         where: { userId_tenantId: { userId: user.id, tenantId: user.tenantId } },
@@ -192,9 +191,7 @@ export class AuthService {
     const tenant = await this.prisma.tenant.findFirst({
       where: { slug: data.tenantSlug, deletedAt: null },
     });
-    if (!tenant || tenant.status !== "active") {
-      throw new AppError("forbidden", "tenant is not active");
-    }
+    assertTenantActive(tenant);
     const sso = (tenant.ssoConfig as SsoConfig | null) ?? { provider: "none" };
     assertSsoConfig(sso);
     const payload = readJwtPayload(data.idToken);
@@ -375,9 +372,10 @@ export class AuthService {
         include: { tenant: true, user: true },
       }),
     );
-    if (!membership || membership.tenant.deletedAt || membership.tenant.status !== "active") {
+    if (!membership || membership.tenant.deletedAt) {
       throw new AppError("forbidden", "no membership in tenant");
     }
+    assertTenantActive(membership.tenant);
     await this.prisma.withTenant(data.tenantId, (tx) =>
       tx.auditEvent.create({
         data: {
@@ -433,11 +431,9 @@ export class AuthService {
         throw new AppError("unauthorized", "invalid token");
       }
       const tenant = await this.prisma.tenant.findFirst({
-        where: { id: membership.tenantId, deletedAt: null, status: "active" },
+        where: { id: membership.tenantId, deletedAt: null },
       });
-      if (!tenant) {
-        throw new AppError("forbidden", "tenant is not active");
-      }
+      assertTenantActive(tenant);
       const principal = toPrincipal(
         { ...user, tenantId: membership.tenantId, role: membership.role },
         "jwt",
@@ -463,9 +459,10 @@ export class AuthService {
         include: { user: true, tenant: true },
       }),
     );
-    if (!key || key.user.deletedAt || key.tenant.deletedAt || key.tenant.status !== "active") {
+    if (!key || key.user.deletedAt || key.tenant.deletedAt) {
       throw new AppError("unauthorized", "invalid api key");
     }
+    assertTenantActive(key.tenant);
     if (key.expiresAt && key.expiresAt <= now) {
       throw new AppError("unauthorized", "api key expired");
     }
@@ -516,11 +513,9 @@ export class AuthService {
   /** Re-issue a session JWT with the same claims (sliding renewal). */
   async renewSession(principal: AuthenticatedPrincipal): Promise<AuthTokenResponse> {
     const tenant = await this.prisma.tenant.findFirst({
-      where: { id: principal.tenantId, deletedAt: null, status: "active" },
+      where: { id: principal.tenantId, deletedAt: null },
     });
-    if (!tenant) {
-      throw new AppError("forbidden", "tenant is not active");
-    }
+    assertTenantActive(tenant);
     const user = await this.prisma.withTenant(principal.tenantId, (tx) =>
       tx.user.findFirst({ where: { id: principal.userId, deletedAt: null } }),
     );
