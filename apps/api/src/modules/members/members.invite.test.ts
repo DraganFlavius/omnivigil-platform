@@ -23,7 +23,7 @@ function config() {
 }
 
 describe("MembersService.invite", () => {
-  it("owner invites new email → 201 shape with token once; list shows invited", async () => {
+  it("owner invites new email → 201 shape with inviteToken once; list shows invited", async () => {
     const created: Array<Record<string, unknown>> = [];
     const memberships: Array<Record<string, unknown>> = [];
     const audits: string[] = [];
@@ -81,10 +81,10 @@ describe("MembersService.invite", () => {
 
     const invited = await service.invite(owner, { email: "analyst@example.com", role: "analyst" });
     expect(invited.status).toBe("invited");
-    expect(invited.token).toMatch(/^ovinv_/);
+    expect(invited.inviteToken).toMatch(/^ovinv_/);
     expect(invited.inviteUrl).toBe("/invite/accept");
     expect(invited.email).toBe("analyst@example.com");
-    expect(created[0]?.inviteTokenHash).toBe(hashApiKey(invited.token!, pepper));
+    expect(created[0]?.inviteTokenHash).toBe(hashApiKey(invited.inviteToken!, pepper));
     expect(memberships).toHaveLength(1);
     expect(audits).toContain("member.invited");
 
@@ -92,7 +92,8 @@ describe("MembersService.invite", () => {
     expect(listed.some((m) => m.email === "analyst@example.com" && m.status === "invited")).toBe(true);
   });
 
-  it("existing email on another tenant → member_other_tenant", async () => {
+  it("known email without membership → attach without token", async () => {
+    const audits: Array<{ action: string; metadata: Record<string, unknown> }> = [];
     const service = new MembersService(
       {
         withIdentityLookup: async (fn: (tx: never) => Promise<unknown>) =>
@@ -107,17 +108,72 @@ describe("MembersService.invite", () => {
               }),
             },
           } as never),
-        withTenant: async () => {
-          throw new Error("should not enter tenant tx");
-        },
+        withTenant: async (_tid: string, fn: (tx: never) => Promise<unknown>) =>
+          fn({
+            tenantMembership: {
+              findUnique: async () => null,
+              create: async ({ data }: { data: Record<string, unknown> }) => ({
+                id: "m-attach",
+                ...data,
+              }),
+            },
+            auditEvent: {
+              create: async ({ data }: { data: { action: string; metadata: Record<string, unknown> } }) => {
+                audits.push(data);
+                return data;
+              },
+            },
+          } as never),
+      } as never,
+      config() as never,
+    );
+    const result = await service.invite(owner, { email: "taken@example.com", role: "admin" });
+    expect(result).toEqual({
+      userId: analystId,
+      email: "taken@example.com",
+      role: "admin",
+      invited: true,
+      existingUser: true,
+    });
+    expect(result).not.toHaveProperty("inviteToken");
+    expect(audits[0]?.action).toBe("member.invited");
+    expect(audits[0]?.metadata.existingUser).toBe(true);
+  });
+
+  it("already a member → 409 already_member", async () => {
+    const service = new MembersService(
+      {
+        withIdentityLookup: async (fn: (tx: never) => Promise<unknown>) =>
+          fn({
+            user: {
+              findFirst: async () => ({
+                id: analystId,
+                tenantId,
+                email: "here@example.com",
+                status: "active",
+                deletedAt: null,
+              }),
+            },
+          } as never),
+        withTenant: async (_tid: string, fn: (tx: never) => Promise<unknown>) =>
+          fn({
+            tenantMembership: {
+              findUnique: async () => ({
+                id: "m1",
+                userId: analystId,
+                tenantId,
+                role: "viewer",
+              }),
+            },
+          } as never),
       } as never,
       config() as never,
     );
     try {
-      await service.invite(owner, { email: "taken@example.com", role: "viewer" });
-      throw new Error("expected conflict");
+      await service.invite(owner, { email: "here@example.com", role: "viewer" });
+      throw new Error("expected already_member");
     } catch (error) {
-      expect((error as AppError).code).toBe("member_other_tenant");
+      expect((error as AppError).code).toBe("already_member");
       expect((error as AppError).httpStatus).toBe(409);
     }
   });
@@ -134,7 +190,7 @@ describe("MembersService.invite", () => {
 });
 
 describe("MembersService.remove", () => {
-  it("cannot remove last owner", async () => {
+  it("last-owner delete → 409", async () => {
     const service = new MembersService(
       {
         withTenant: async (_tid: string, fn: (tx: never) => Promise<unknown>) =>
@@ -154,9 +210,10 @@ describe("MembersService.remove", () => {
     );
     try {
       await service.remove(owner, ownerId);
-      throw new Error("expected forbidden");
+      throw new Error("expected conflict");
     } catch (error) {
-      expect((error as AppError).code).toBe("forbidden");
+      expect((error as AppError).code).toBe("conflict");
+      expect((error as AppError).httpStatus).toBe(409);
       expect((error as AppError).message).toMatch(/last owner/i);
     }
   });
@@ -257,5 +314,61 @@ describe("AuthService.acceptInvite (unit)", () => {
     expect(result.user.role).toBe("analyst");
     expect(result.user.email).toBe("analyst@example.com");
     expect(result.accessToken).toBeTruthy();
+  });
+
+  it("expired or unknown token → 401", async () => {
+    const { AuthService } = await import("../auth/auth.service");
+    const authMissing = new AuthService(
+      {
+        withIdentityLookup: async (fn: (tx: never) => Promise<unknown>) =>
+          fn({ user: { findFirst: async () => null } } as never),
+      } as never,
+      { signAsync: async () => "", verifyAsync: async () => ({}) } as never,
+      { get: () => pepper } as never,
+    );
+    try {
+      await authMissing.acceptInvite({
+        token: "ovinv_unknown_token_xx",
+        name: "X",
+        password: "password-long-enough",
+      });
+      throw new Error("expected unauthorized");
+    } catch (error) {
+      expect((error as AppError).code).toBe("unauthorized");
+      expect((error as AppError).httpStatus).toBe(401);
+    }
+
+    const expiredHash = hashApiKey("ovinv_expiredtoken_xx", pepper);
+    const authExpired = new AuthService(
+      {
+        withIdentityLookup: async (fn: (tx: never) => Promise<unknown>) =>
+          fn({
+            user: {
+              findFirst: async () => ({
+                id: analystId,
+                tenantId,
+                email: "e@example.com",
+                status: "invited",
+                inviteTokenHash: expiredHash,
+                inviteExpiresAt: new Date(Date.now() - 1000),
+                deletedAt: null,
+              }),
+            },
+          } as never),
+      } as never,
+      { signAsync: async () => "", verifyAsync: async () => ({}) } as never,
+      { get: () => pepper } as never,
+    );
+    try {
+      await authExpired.acceptInvite({
+        token: "ovinv_expiredtoken_xx",
+        name: "X",
+        password: "password-long-enough",
+      });
+      throw new Error("expected unauthorized");
+    } catch (error) {
+      expect((error as AppError).code).toBe("unauthorized");
+      expect((error as AppError).httpStatus).toBe(401);
+    }
   });
 });

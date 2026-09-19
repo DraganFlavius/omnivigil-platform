@@ -18,20 +18,22 @@ type MemberRow = {
 
 type InviteResponse = MemberRow & {
   inviteUrl?: string;
-  token?: string;
+  inviteToken?: string;
+  invited?: boolean;
+  existingUser?: boolean;
 };
 
 export function MembersSettings() {
   const { me, error: sessionError } = usePrincipal();
   const [members, setMembers] = useState<MemberRow[]>([]);
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<"analyst" | "viewer">("analyst");
+  const [role, setRole] = useState<"admin" | "analyst" | "viewer">("analyst");
   const [banner, setBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const canInvite = can(me?.role, "tenant:update") && (me?.role === "owner" || me?.role === "admin");
-  const canRemove = me?.role === "owner";
+  const canRemove = me?.role === "owner" || me?.role === "admin";
 
   async function load() {
     try {
@@ -56,9 +58,9 @@ export function MembersSettings() {
         method: "POST",
         body: JSON.stringify({ email, role }),
       });
-      if (created.token) {
+      if (created.inviteToken) {
         const path = created.inviteUrl ?? "/invite/accept";
-        setBanner(`${path}?token=${created.token}`);
+        setBanner(`${path}?token=${created.inviteToken}`);
       }
       setEmail("");
       await load();
@@ -121,8 +123,9 @@ export function MembersSettings() {
                 id="invite-role"
                 className="h-9 rounded-md border border-input bg-background px-2 text-sm"
                 value={role}
-                onChange={(event) => setRole(event.target.value as "analyst" | "viewer")}
+                onChange={(event) => setRole(event.target.value as "admin" | "analyst" | "viewer")}
               >
+                <option value="admin">admin</option>
                 <option value="analyst">analyst</option>
                 <option value="viewer">viewer</option>
               </select>

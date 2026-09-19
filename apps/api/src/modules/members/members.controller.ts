@@ -23,7 +23,7 @@ export class MembersController {
   @HttpCode(201)
   @Auth("tenant:update")
   @Roles("owner", "admin")
-  @ApiOperation({ summary: "Invite analyst|viewer. New users get a one-time token (no email)." })
+  @ApiOperation({ summary: "Invite admin|analyst|viewer. New users get inviteToken once (no email)." })
   invite(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Body(new ZodPipe(inviteMemberSchema)) body: unknown,
@@ -33,8 +33,8 @@ export class MembersController {
 
   @Delete(":userId")
   @Auth("tenant:update")
-  @Roles("owner")
-  @ApiOperation({ summary: "Remove a membership. Cannot remove the last owner." })
+  @Roles("owner", "admin")
+  @ApiOperation({ summary: "Remove a membership. Cannot remove the last owner (409)." })
   remove(
     @CurrentUser() user: AuthenticatedPrincipal,
     @Param("userId", new ParseUUIDPipe({ version: "4" })) userId: string,

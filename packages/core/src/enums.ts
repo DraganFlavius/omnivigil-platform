@@ -10,7 +10,7 @@ export const USER_STATUSES = ["active", "invited"] as const;
 export type UserStatus = (typeof USER_STATUSES)[number];
 
 /** Roles an owner|admin may assign via invite (never owner). */
-export const INVITE_ROLES = ["analyst", "viewer"] as const;
+export const INVITE_ROLES = ["admin", "analyst", "viewer"] as const;
 export type InviteRole = (typeof INVITE_ROLES)[number];
 
 export const TENANT_STATUSES = ["active", "suspended"] as const;
