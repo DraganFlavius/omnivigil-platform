@@ -5,7 +5,7 @@ export const PRODUCTION_DB_ROLE = "omnivigil_app";
 
 export const FORBIDDEN_PRODUCTION_DB_USERS = ["postgres", "omnivigil", "root", "supabase_admin"] as const;
 
-const TOY_SECRET_SUBSTRINGS = [
+export const TOY_SECRET_SUBSTRINGS = [
   "change-me",
   "ci-jwt-secret",
   "e2e-jwt-secret",
@@ -15,7 +15,7 @@ const TOY_SECRET_SUBSTRINGS = [
 ] as const;
 
 /** Exact values from `.env.example` — never usable in production. */
-const EXAMPLE_SECRETS = new Set([
+export const EXAMPLE_SECRETS = new Set([
   "replace-with-a-long-random-secret",
   "replace-with-a-long-random-pepper",
   "replace-with-a-long-random-hmac-key",
@@ -72,10 +72,14 @@ export function databaseUserFromUrl(databaseUrl: string): string {
   }
 }
 
-function secretIsToy(value: string): boolean {
+export function isProductionToySecret(value: string): boolean {
   if (EXAMPLE_SECRETS.has(value)) return true;
   const lower = value.toLowerCase();
   return TOY_SECRET_SUBSTRINGS.some((token) => lower.includes(token));
+}
+
+function secretIsToy(value: string): boolean {
+  return isProductionToySecret(value);
 }
 
 function assertSecret(value: string | null | undefined, check: "jwt" | "pepper"): void {

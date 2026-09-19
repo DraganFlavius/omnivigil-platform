@@ -71,6 +71,18 @@ jobs:
         run: pnpm self-scan
       - name: Build API
         run: pnpm --filter @omnivigil/api build
+      - name: Production env checklist (good dummy)
+        run: pnpm prod:check --env scripts/fixtures/prod-check.good.env --require-engine-child
+      - name: Production env checklist fail-closed (owner role)
+        run: |
+          set +e
+          pnpm prod:check --env scripts/fixtures/prod-check.bad.env --require-engine-child
+          status=$?
+          set -e
+          if [ "$status" -ne 1 ]; then
+            echo "prod:check must exit 1 when DATABASE_URL user is omnivigil (got ${status})"
+            exit 1
+          fi
       - name: E2E platform smoke
         env:
           E2E_REQUIRE: "true"

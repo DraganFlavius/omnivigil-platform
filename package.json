@@ -21,7 +21,8 @@
     "generate-sbom": "node scripts/generate-sbom.mjs",
     "dogfood": "pnpm turbo run build --filter=@omnivigil/blockchain-engine... --filter=@omnivigil/traditional-engine... && node scripts/dogfood-scan.mjs",
     "self-scan": "pnpm turbo run build --filter=@omnivigil/blockchain-engine... --filter=@omnivigil/traditional-engine... && node scripts/security-self-scan.mjs",
-    "e2e": "node scripts/e2e-smoketest.mjs"
+    "e2e": "node scripts/e2e-smoketest.mjs",
+    "prod:check": "node scripts/prod-check.mjs"
   },
   "devDependencies": {
     "turbo": "^2.5.4",
