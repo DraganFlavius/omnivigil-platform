@@ -73,6 +73,8 @@ jobs:
         run: pnpm --filter @omnivigil/api build
       - name: Production env checklist (good dummy)
         run: pnpm prod:check --env scripts/fixtures/prod-check.good.env --require-engine-child
+      - name: Production readiness scorecard
+        run: pnpm prod:scorecard
       - name: Production env checklist fail-closed (owner role)
         run: |
           set +e
