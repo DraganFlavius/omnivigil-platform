@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { AuthenticatedPrincipal } from "@omnivigil/core";
 
 export function usePrincipal() {
   const router = useRouter();
+  const pathname = usePathname();
   const [me, setMe] = useState<AuthenticatedPrincipal | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -13,7 +14,8 @@ export function usePrincipal() {
     void fetch("/api/session", { credentials: "same-origin" })
       .then(async (response) => {
         if (response.status === 401) {
-          router.replace("/login?next=/projects");
+          const next = pathname && pathname.startsWith("/") ? pathname : "/projects";
+          router.replace(`/login?next=${encodeURIComponent(next)}`);
           return;
         }
         if (!response.ok) {
@@ -25,7 +27,7 @@ export function usePrincipal() {
       .catch(() => {
         setError("network");
       });
-  }, [router]);
+  }, [router, pathname]);
 
   return { me, error };
 }

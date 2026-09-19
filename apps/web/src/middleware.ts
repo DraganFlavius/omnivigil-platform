@@ -2,7 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { API_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/auth-constants";
 
 function isProtected(pathname: string): boolean {
-  return pathname.startsWith("/t/") || pathname === "/projects" || pathname.startsWith("/projects/");
+  return (
+    pathname.startsWith("/t/") ||
+    pathname === "/projects" ||
+    pathname.startsWith("/projects/") ||
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/")
+  );
 }
 
 export function middleware(request: NextRequest) {
@@ -20,5 +26,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/t/:path*", "/projects", "/projects/:path*"],
+  matcher: ["/t/:path*", "/projects", "/projects/:path*", "/settings", "/settings/:path*"],
 };

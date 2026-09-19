@@ -22,7 +22,7 @@ describe("operator projects gate", () => {
 
   it("projects stay put when the session cookie is present", () => {
     const request = new NextRequest("http://localhost:3000/projects", {
-      headers: { cookie: "omnivigil_token=test-session" },
+      headers: { cookie: "omnivigil_session=test-session" },
     });
     const response = middleware(request);
     expect(response.status).toBeLessThan(300);
@@ -36,5 +36,15 @@ describe("operator projects gate", () => {
     const location = response.headers.get("location") ?? "";
     expect(location).toContain("/login");
     expect(location).toContain("next=%2Fprojects");
+  });
+
+  it("/settings/members anonymous → /login", () => {
+    const request = new NextRequest("http://localhost:3000/settings/members");
+    const response = middleware(request);
+    expect(response.status).toBeGreaterThanOrEqual(300);
+    expect(response.status).toBeLessThan(400);
+    const location = response.headers.get("location") ?? "";
+    expect(location).toContain("/login");
+    expect(location).toContain("next=%2Fsettings%2Fmembers");
   });
 });
