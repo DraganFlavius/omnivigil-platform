@@ -1,9 +1,9 @@
-# Production-parity local stack: API, web, workers, PostgreSQL, Redis.
+# Production-shaped local stack: postgres + migrate (owner) + api/worker (omnivigil_app) + web BFF.
 # Usage:
-#   cp .env.prod-sim.example .env.prod-sim
-#   docker compose -f docker-compose.prod-sim.yml --env-file .env.prod-sim up --build
-#
-# Analyzer Python/Rust toolchains are not in these images. External tools stay skipped.
+#   cp .env.compose.example .env.compose
+#   docker compose -f docker-compose.prod-sim.yml --env-file .env.compose up --build
+# Secrets come from --env-file only (not committed). Do not bind-mount host .env into api/worker.
+# See docs/runbooks/compose-prod.md
 
 name: omnivigil-prod-sim
 
@@ -13,10 +13,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-omnivigil}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omnivigil-prod-sim-only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-omnivigil}
+      OMNIVIGIL_APP_PASSWORD: ${OMNIVIGIL_APP_PASSWORD}
     volumes:
       - omnivigil_prod_pg:/var/lib/postgresql/data
+      - ./scripts/compose/init-app-role.sh:/docker-entrypoint-initdb.d/01-app-role.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-omnivigil} -d ${POSTGRES_DB:-omnivigil}"]
       interval: 5s
@@ -50,7 +52,8 @@ services:
       target: migrate
     environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL}
+      # Table owner only — prisma migrate deploy. Never omnivigil_app.
+      DATABASE_URL: ${MIGRATE_DATABASE_URL}
     depends_on:
       postgres:
         condition: service_healthy
@@ -68,11 +71,13 @@ services:
       NODE_ENV: production
       OMNIVIGIL_HTTP_HOST: 0.0.0.0
       OMNIVIGIL_HTTP_PORT: "8080"
-      OMNIVIGIL_CORS_ORIGINS: ${OMNIVIGIL_PUBLIC_API_URL:-http://localhost:8080},http://localhost:3000
+      OMNIVIGIL_CORS_ORIGINS: ${OMNIVIGIL_PUBLIC_API_URL:-http://localhost:3000},http://localhost:3000
+      # Serving role — omnivigil_app NOBYPASSRLS (see assert-app-role.md).
       DATABASE_URL: ${DATABASE_URL}
       OMNIVIGIL_JWT_SECRET: ${OMNIVIGIL_JWT_SECRET}
       OMNIVIGIL_API_KEY_PEPPER: ${OMNIVIGIL_API_KEY_PEPPER}
       OMNIVIGIL_EVIDENCE_HMAC_KEY: ${OMNIVIGIL_EVIDENCE_HMAC_KEY}
+      OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS: ${OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS:-false}
       OMNIVIGIL_SECRETS_PROVIDER: env
       OMNIVIGIL_SANDBOX_RUNTIME: process
       OMNIVIGIL_SANDBOX_ALLOW_PROCESS: "true"
@@ -113,10 +118,12 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      # Same serving role as api.
       DATABASE_URL: ${DATABASE_URL}
       OMNIVIGIL_JWT_SECRET: ${OMNIVIGIL_JWT_SECRET}
       OMNIVIGIL_API_KEY_PEPPER: ${OMNIVIGIL_API_KEY_PEPPER}
       OMNIVIGIL_EVIDENCE_HMAC_KEY: ${OMNIVIGIL_EVIDENCE_HMAC_KEY}
+      OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS: ${OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS:-false}
       OMNIVIGIL_SECRETS_PROVIDER: env
       OMNIVIGIL_SANDBOX_RUNTIME: process
       OMNIVIGIL_SANDBOX_ALLOW_PROCESS: "true"
@@ -152,7 +159,9 @@ services:
       NODE_ENV: production
       PORT: "3000"
       HOSTNAME: 0.0.0.0
-      OMNIVIGIL_PUBLIC_API_URL: ${OMNIVIGIL_PUBLIC_API_URL:-http://localhost:8080}
+      # Server-side BFF talks to api by compose DNS name (not localhost:8080).
+      OMNIVIGIL_INTERNAL_API_URL: ${OMNIVIGIL_INTERNAL_API_URL:-http://api:8080}
+      OMNIVIGIL_PUBLIC_API_URL: ${OMNIVIGIL_PUBLIC_API_URL:-http://localhost:3000}
     depends_on:
       api:
         condition: service_healthy

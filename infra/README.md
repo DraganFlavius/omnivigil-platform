@@ -22,7 +22,7 @@ kubectl apply -k infra/k8s
 helm upgrade --install omnivigil infra/helm/omnivigil --namespace omnivigil --create-namespace
 ```
 
-Local production parity: `docker compose -f docker-compose.prod-sim.yml --env-file .env.prod-sim up --build`
+Local production parity: `docker compose -f docker-compose.prod-sim.yml --env-file .env.compose up --build` (see `docs/runbooks/compose-prod.md`).
 
 Deploy: `docs/deployment/kubernetes.md`
 Air-gap: `docs/deployment/air-gapped.md`
