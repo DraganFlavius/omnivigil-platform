@@ -74,7 +74,7 @@ function configStub(oidcOn: boolean) {
     OMNIVIGIL_JWT_SECRET: jwtSecret,
     OMNIVIGIL_JWT_ISSUER: "omnivigil",
     OMNIVIGIL_JWT_AUDIENCE: "omnivigil-api",
-    OMNIVIGIL_JWT_TTL_SECONDS: 900,
+    OMNIVIGIL_SESSION_TTL_SEC: 900,
     OMNIVIGIL_API_KEY_PEPPER: pepper,
     OMNIVIGIL_OIDC_ISSUER: oidcOn ? issuer : "",
     OMNIVIGIL_OIDC_CLIENT_ID: oidcOn ? clientId : "",

@@ -495,7 +495,7 @@ export class AuthService {
     user: UserRow,
     role: UserRole = user.role,
   ): Promise<AuthTokenResponse> {
-    const expiresIn = this.config.get("OMNIVIGIL_JWT_TTL_SECONDS", { infer: true });
+    const expiresIn = this.config.get("OMNIVIGIL_SESSION_TTL_SEC", { infer: true });
     const accessToken = await this.jwt.signAsync({
       sub: user.id,
       tid: tenant.id,
@@ -511,5 +511,22 @@ export class AuthService {
       tenant: toTenant(tenant),
       user: { ...toUser(user), tenantId: tenant.id, role },
     };
+  }
+
+  /** Re-issue a session JWT with the same claims (sliding renewal). */
+  async renewSession(principal: AuthenticatedPrincipal): Promise<AuthTokenResponse> {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id: principal.tenantId, deletedAt: null, status: "active" },
+    });
+    if (!tenant) {
+      throw new AppError("forbidden", "tenant is not active");
+    }
+    const user = await this.prisma.withTenant(principal.tenantId, (tx) =>
+      tx.user.findFirst({ where: { id: principal.userId, deletedAt: null } }),
+    );
+    if (!user) {
+      throw new AppError("unauthorized", "invalid token");
+    }
+    return this.issueToken(tenant, user, principal.role);
   }
 }

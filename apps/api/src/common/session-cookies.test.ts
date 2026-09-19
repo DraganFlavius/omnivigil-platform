@@ -39,20 +39,24 @@ describe("session cookies", () => {
     };
     try {
       process.env.NODE_ENV = "test";
-      attachSessionCookies(res as never, "jwt-token", 900, "csrf-token");
+      attachSessionCookies(res as never, "jwt-token", 28_800, "csrf-token");
       const session = calls.find((c) => c.name === SESSION_COOKIE);
       expect(session?.opts.httpOnly).toBe(true);
       expect(session?.opts.secure).toBe(false);
       expect(session?.opts.sameSite).toBe("lax");
+      expect(session?.opts.maxAge).toBeGreaterThanOrEqual(28_800 * 1000);
       const csrf = calls.find((c) => c.name === CSRF_COOKIE);
       expect(csrf?.opts.httpOnly).toBe(false);
       expect(csrf?.opts.sameSite).toBe("lax");
 
       calls.length = 0;
       process.env.NODE_ENV = "production";
-      attachSessionCookies(res as never, "jwt-token", 900, "csrf-token");
+      attachSessionCookies(res as never, "jwt-token", 28_800, "csrf-token");
       expect(calls.find((c) => c.name === SESSION_COOKIE)?.opts.secure).toBe(true);
       expect(calls.find((c) => c.name === CSRF_COOKIE)?.opts.secure).toBe(true);
+      expect(calls.find((c) => c.name === SESSION_COOKIE)?.opts.maxAge).toBeGreaterThanOrEqual(
+        8 * 60 * 60 * 1000,
+      );
     } finally {
       process.env.NODE_ENV = previous;
     }

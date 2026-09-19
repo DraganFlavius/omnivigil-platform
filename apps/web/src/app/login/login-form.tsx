@@ -9,6 +9,7 @@ export function LoginForm({
   email,
   password,
   error,
+  sessionExpired = false,
   pending,
   ssoHref,
   onEmail,
@@ -18,6 +19,7 @@ export function LoginForm({
   email: string;
   password: string;
   error: string | null;
+  sessionExpired?: boolean;
   pending: boolean;
   ssoHref: string | null;
   onEmail: (value: string) => void;
@@ -28,6 +30,9 @@ export function LoginForm({
 
   return (
     <form className="space-y-3" onSubmit={onSubmit}>
+      {sessionExpired ? (
+        <p className="text-sm text-muted-foreground">session expired</p>
+      ) : null}
       <div className="space-y-1">
         <Label htmlFor="email">Email</Label>
         <Input

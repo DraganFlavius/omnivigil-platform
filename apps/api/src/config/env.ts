@@ -10,7 +10,13 @@ export const envSchema = z.object({
   OMNIVIGIL_JWT_SECRET: z.string().min(32),
   OMNIVIGIL_JWT_ISSUER: z.string().min(1).default("omnivigil"),
   OMNIVIGIL_JWT_AUDIENCE: z.string().min(1).default("omnivigil-api"),
-  OMNIVIGIL_JWT_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  /** HttpOnly session + JWT lifetime. Default 8h; absolute cap 24h. Test may set 60. */
+  OMNIVIGIL_SESSION_TTL_SEC: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(86_400)
+    .default(28_800),
   OMNIVIGIL_API_KEY_PEPPER: z.string().min(32),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional().default(""),
   OTEL_SERVICE_NAME: z.string().optional().default("omnivigil-api"),

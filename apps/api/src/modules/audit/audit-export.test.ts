@@ -148,7 +148,7 @@ describe("auth.login.password", () => {
     const config = {
       get: (key: string) =>
         ({
-          OMNIVIGIL_JWT_TTL_SECONDS: 900,
+          OMNIVIGIL_SESSION_TTL_SEC: 900,
           OMNIVIGIL_JWT_SECRET: jwtSecret,
           OMNIVIGIL_JWT_ISSUER: "omnivigil",
           OMNIVIGIL_JWT_AUDIENCE: "omnivigil-api",

@@ -2,30 +2,17 @@ import { NextResponse } from "next/server";
 import { API_SESSION_COOKIE, CSRF_COOKIE, SESSION_COOKIE } from "@/lib/auth-constants";
 import { decodeAccessToken } from "@/lib/jwt";
 import { internalApiUrl } from "@/lib/server-api";
+import {
+  applyUpstreamSessionCookies,
+  attachBrowserSessionCookies,
+  cookieBase,
+} from "@/lib/session-cookies";
 
 type LoginBody = {
   email?: unknown;
   password?: unknown;
   token?: unknown;
 };
-
-function cookieBase(maxAge: number) {
-  return {
-    path: "/" as const,
-    sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
-    maxAge,
-  };
-}
-
-function attachSessionCookies(response: NextResponse, accessToken: string, csrfToken: string | undefined, maxAge: number) {
-  const base = cookieBase(maxAge);
-  response.cookies.set(SESSION_COOKIE, accessToken, { ...base, httpOnly: true });
-  response.cookies.set(API_SESSION_COOKIE, accessToken, { ...base, httpOnly: true });
-  if (csrfToken) {
-    response.cookies.set(CSRF_COOKIE, csrfToken, { ...base, httpOnly: false });
-  }
-}
 
 function errorMessage(status: number, code: string | undefined): string {
   if (status === 401) return "invalid credentials";
@@ -79,7 +66,7 @@ export async function POST(request: Request) {
         : 60 * 60 * 8;
     const csrfToken = typeof payload?.csrfToken === "string" ? payload.csrfToken : undefined;
     const response = NextResponse.json({ ok: true, csrfToken: csrfToken ?? null });
-    attachSessionCookies(response, accessToken, csrfToken, maxAge);
+    attachBrowserSessionCookies(response, accessToken, csrfToken, maxAge);
     return response;
   }
 
@@ -89,7 +76,7 @@ export async function POST(request: Request) {
   }
   const maxAge = payload.exp ? Math.max(60, payload.exp - Math.floor(Date.now() / 1000)) : 60 * 60 * 8;
   const response = NextResponse.json({ ok: true, tenantId: payload.tid });
-  attachSessionCookies(response, token, undefined, maxAge);
+  attachBrowserSessionCookies(response, token, undefined, maxAge);
   return response;
 }
 
@@ -104,7 +91,10 @@ export async function GET(request: Request) {
   let upstream: Response;
   try {
     upstream = await fetch(`${internalApiUrl()}/v1/auth/me`, {
-      headers: { Authorization: `Bearer ${decodeURIComponent(token)}` },
+      headers: {
+        Authorization: `Bearer ${decodeURIComponent(token)}`,
+        cookie: `${API_SESSION_COOKIE}=${decodeURIComponent(token)}`,
+      },
     });
   } catch {
     return NextResponse.json({ error: { code: "network", message: "network" } }, { status: 502 });
@@ -117,7 +107,9 @@ export async function GET(request: Request) {
       { status },
     );
   }
-  return NextResponse.json(payload);
+  const response = NextResponse.json(payload);
+  applyUpstreamSessionCookies(response, upstream);
+  return response;
 }
 
 export async function DELETE() {

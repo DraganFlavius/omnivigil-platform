@@ -27,4 +27,14 @@ describe("operator projects gate", () => {
     const response = middleware(request);
     expect(response.status).toBeLessThan(300);
   });
+
+  it("after logout (no cookie) GET /projects redirects to login", () => {
+    const request = new NextRequest("http://localhost:3000/projects");
+    const response = middleware(request);
+    expect(response.status).toBeGreaterThanOrEqual(300);
+    expect(response.status).toBeLessThan(400);
+    const location = response.headers.get("location") ?? "";
+    expect(location).toContain("/login");
+    expect(location).toContain("next=%2Fprojects");
+  });
 });

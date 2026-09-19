@@ -21,7 +21,7 @@ import { OidcService } from "./oidc.service";
           algorithm: "HS256",
           issuer: config.get("OMNIVIGIL_JWT_ISSUER", { infer: true }),
           audience: config.get("OMNIVIGIL_JWT_AUDIENCE", { infer: true }),
-          expiresIn: config.get("OMNIVIGIL_JWT_TTL_SECONDS", { infer: true }),
+          expiresIn: config.get("OMNIVIGIL_SESSION_TTL_SEC", { infer: true }),
         },
         verifyOptions: {
           algorithms: ["HS256"],

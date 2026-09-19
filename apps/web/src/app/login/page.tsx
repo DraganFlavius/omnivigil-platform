@@ -13,15 +13,35 @@ function loginErrorMessage(status: number, code: string | undefined): string {
   return `${status} ${code ?? "error"}`;
 }
 
+function nextPath(): string {
+  if (typeof window === "undefined") return "/projects";
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && next.startsWith("/") ? next : "/projects";
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [pending, setPending] = useState(false);
   const [ssoHref, setSsoHref] = useState<string | null>(null);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("next")) setSessionExpired(true);
+
+    void fetch("/api/session", { credentials: "same-origin" })
+      .then(async (response) => {
+        if (response.ok) {
+          router.replace(nextPath());
+        }
+      })
+      .catch(() => {
+        /* stay on login */
+      });
+
     const start = `${apiBaseUrl()}/v1/auth/oidc/start`;
     void fetch(start, { method: "GET", redirect: "manual", credentials: "include" })
       .then((response) => {
@@ -30,7 +50,7 @@ export default function LoginPage() {
       .catch(() => {
         /* SSO probe is best-effort; password login remains. */
       });
-  }, []);
+  }, [router]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -53,8 +73,7 @@ export default function LoginPage() {
       }
       const csrf = typeof body?.csrfToken === "string" ? body.csrfToken : undefined;
       setSignedInFlag(csrf);
-      const next = new URLSearchParams(window.location.search).get("next");
-      router.push(next && next.startsWith("/") ? next : "/projects");
+      router.push(nextPath());
     } catch {
       setError("network");
     } finally {
@@ -77,6 +96,7 @@ export default function LoginPage() {
             email={email}
             password={password}
             error={error}
+            sessionExpired={sessionExpired}
             pending={pending}
             ssoHref={ssoHref}
             onEmail={setEmail}

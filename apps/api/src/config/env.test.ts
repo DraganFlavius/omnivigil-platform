@@ -19,6 +19,7 @@ describe("environment validation", () => {
       OMNIVIGIL_API_KEY_PEPPER: "y".repeat(32),
     });
     expect(parsed.OMNIVIGIL_HTTP_PORT).toBe(8080);
+    expect(parsed.OMNIVIGIL_SESSION_TTL_SEC).toBe(28_800);
     expect(parsed.OMNIVIGIL_SECRETS_PROVIDER).toBe("env");
     expect(parsed.OMNIVIGIL_SANDBOX_RUNTIME).toBe("process");
     expect(parsed.OMNIVIGIL_SCAN_DEFER).toBe(false);
@@ -36,6 +37,26 @@ describe("environment validation", () => {
     ).toBe(200);
     expect(parsed.OMNIVIGIL_AI_PROVIDER).toBe("mock");
     expect(parsed.OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS).toBe(false);
+  });
+
+  it("rejects session TTL above the 24h absolute cap", () => {
+    const parsed = envSchema.safeParse({
+      DATABASE_URL: "postgresql://omnivigil:omnivigil@localhost:5432/omnivigil",
+      OMNIVIGIL_JWT_SECRET: "x".repeat(32),
+      OMNIVIGIL_API_KEY_PEPPER: "y".repeat(32),
+      OMNIVIGIL_SESSION_TTL_SEC: 86_401,
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("allows a short TTL for tests via OMNIVIGIL_SESSION_TTL_SEC=60", () => {
+    const parsed = envSchema.parse({
+      DATABASE_URL: "postgresql://omnivigil:omnivigil@localhost:5432/omnivigil",
+      OMNIVIGIL_JWT_SECRET: "x".repeat(32),
+      OMNIVIGIL_API_KEY_PEPPER: "y".repeat(32),
+      OMNIVIGIL_SESSION_TTL_SEC: 60,
+    });
+    expect(parsed.OMNIVIGIL_SESSION_TTL_SEC).toBe(60);
   });
 });
 
