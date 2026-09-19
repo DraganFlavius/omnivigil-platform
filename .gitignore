@@ -83,6 +83,9 @@ infra/helm/**/*.tgz
 sbom/*.json
 sbom/*.sarif
 
+# Local DB dumps (never commit)
+artifacts/backups/
+
 # Cursor / local tooling
 .cursor/
 
