@@ -39,6 +39,7 @@ export function toTenant(row: TenantRow): Tenant {
     retentionDays: row.retentionDays,
     ssoConfig: (row.ssoConfig as Tenant["ssoConfig"]) ?? null,
     pilotEndsAt: row.pilotEndsAt ?? null,
+    suspendedAt: row.suspendedAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     createdBy: row.createdBy,

@@ -46,9 +46,10 @@ Customer: create a `web_app` asset, then `POST /v1/projects/:projectId/assets/:a
 
 ## Day 14 disable
 
-`TenantStatus` is `active` | `suspended`. Non-active tenants get HTTP 403 `tenant_disabled` on login, OIDC, and every authenticated request (including existing cookies). Watches are not claimed for suspended tenants.
+`TenantStatus` is `active` | `suspended`. Non-active tenants get HTTP 403 `tenant_disabled` on login/OIDC after the grace window. Within 7 days of `suspendedAt`, the owner may still authenticate and call `GET /v1/tenant/export`. Scans, import-github, and ingest stay 403 while suspended. Hard delete of tenant data is a later legal-hold process (not this prompt).
 
-- Owner: `PATCH /v1/tenants/:id/status` `{ "status": "suspended" }` (audits `tenant.status_changed`)
-- SQL (table-owner): `UPDATE tenants SET status = 'suspended' WHERE id = '<uuid>';`
+- Owner: `PATCH /v1/tenants/:id/status` `{ "status": "suspended" }` → response includes `exportHint`
+- Owner export: `GET /v1/tenant/export` (JSON; findings capped at 10_000; oversize → 413)
+- SQL (table-owner): `UPDATE tenants SET status = 'suspended', suspended_at = now() WHERE id = '<uuid>';`
 
 Do not NULL `pilot_ends_at` to end the trial (that would lift quotas if the tenant is reactivated).

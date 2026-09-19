@@ -11,6 +11,7 @@ import { assertSsoConfig } from "@omnivigil/orchestrator";
 import { Prisma } from "@prisma/client";
 import { toTenant } from "../../common/mappers";
 import { PrismaService } from "../../prisma/prisma.service";
+import { exportGraceExpiresAt } from "./tenant-active";
 
 @Injectable()
 export class TenantsService {
@@ -56,7 +57,11 @@ export class TenantsService {
   }
 
   /** Owner self-offboard / reactivate. Uses TenantStatus active | suspended. */
-  async updateStatus(principal: AuthenticatedPrincipal, id: string, input: unknown): Promise<Tenant> {
+  async updateStatus(
+    principal: AuthenticatedPrincipal,
+    id: string,
+    input: unknown,
+  ): Promise<Tenant & { exportHint?: { path: string; availableForDays: number; expiresAt: string } }> {
     if (id !== principal.tenantId) {
       throw new AppError("not_found", "tenant not found");
     }
@@ -71,10 +76,12 @@ export class TenantsService {
       throw new AppError("not_found", "tenant not found");
     }
     const previous = row.status;
+    const now = new Date();
     const updated = await this.prisma.tenant.update({
       where: { id },
       data: {
         status: data.status,
+        suspendedAt: data.status === "suspended" ? (row.suspendedAt ?? now) : null,
         updatedBy: principal.userId,
       },
     });
@@ -92,7 +99,18 @@ export class TenantsService {
         }),
       );
     }
-    return toTenant(updated);
+    const tenant = toTenant(updated);
+    if (data.status === "suspended" && updated.suspendedAt) {
+      return {
+        ...tenant,
+        exportHint: {
+          path: "/v1/tenant/export",
+          availableForDays: 7,
+          expiresAt: exportGraceExpiresAt(updated.suspendedAt).toISOString(),
+        },
+      };
+    }
+    return tenant;
   }
 
   async updateSettings(principal: AuthenticatedPrincipal, id: string, input: unknown): Promise<Tenant> {

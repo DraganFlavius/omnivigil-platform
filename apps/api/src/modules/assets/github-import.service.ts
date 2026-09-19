@@ -10,6 +10,7 @@ import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
 import { ScansService } from "../scans/scans.service";
 import { enforcePilotScanQuota } from "../tenants/pilot-quota";
+import { assertTenantCanScan } from "../tenants/tenant-active";
 import {
   assertRepoOnAllowlist,
   cloneAllowlistedRepo,
@@ -45,6 +46,11 @@ export class GithubImportService {
     const ref = body.ref ?? "main";
 
     const asset = await this.prisma.withTenant(principal.tenantId, async (tx) => {
+      const tenant = await tx.tenant.findFirst({
+        where: { id: principal.tenantId, deletedAt: null },
+        select: { status: true, suspendedAt: true, deletedAt: true },
+      });
+      assertTenantCanScan(tenant);
       await enforcePilotScanQuota(tx, principal.tenantId);
       return tx.asset.findFirst({
         where: {

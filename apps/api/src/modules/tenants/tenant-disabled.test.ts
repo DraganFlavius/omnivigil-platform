@@ -21,9 +21,13 @@ const owner = {
 };
 
 describe("assertTenantActive", () => {
-  it("throws tenant_disabled when status is suspended", () => {
+  it("throws tenant_disabled when status is suspended outside grace", () => {
     try {
-      assertTenantActive({ status: "suspended", deletedAt: null });
+      assertTenantActive({
+        status: "suspended",
+        deletedAt: null,
+        suspendedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+      });
       throw new Error("expected tenant_disabled");
     } catch (error) {
       expect(error).toBeInstanceOf(AppError);
@@ -62,6 +66,7 @@ describe("disabled tenant login", () => {
             id: tenantId,
             status: "suspended",
             deletedAt: null,
+            suspendedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
             name: "T",
             slug: "t",
           }),
@@ -113,6 +118,7 @@ describe("disabled tenant login", () => {
             id: tenantId,
             status: "suspended",
             deletedAt: null,
+            suspendedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
             name: "T",
             slug: "t",
           }),
@@ -176,6 +182,7 @@ describe("TenantsService.updateStatus", () => {
           retentionDays: 90,
           ssoConfig: null,
           pilotEndsAt: null,
+          suspendedAt: data.status === "suspended" ? new Date() : null,
           createdAt: new Date(),
           updatedAt: new Date(),
           createdBy: userId,

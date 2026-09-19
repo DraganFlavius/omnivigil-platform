@@ -146,6 +146,8 @@ model Tenant {
   ssoConfig Json?        @map("sso_config")
   /** Non-null = 14-day pilot (20 scans/24h, 10 assets). Null = no quota. */
   pilotEndsAt DateTime?  @map("pilot_ends_at") @db.Timestamptz(6)
+  /** Set when status becomes suspended; cleared on reactivate. Owner export grace is 7 days from this. */
+  suspendedAt DateTime?  @map("suspended_at") @db.Timestamptz(6)
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   createdBy String?      @map("created_by") @db.Uuid

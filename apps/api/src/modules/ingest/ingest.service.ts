@@ -10,6 +10,7 @@ import {
 import { decryptSecret, encryptSecret, generateIngestKey } from "../../common/crypto";
 import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
+import { assertTenantCanScan } from "../tenants/tenant-active";
 import { upsertFindingDraft } from "../scans/finding-ingest";
 import {
   INGEST_MAX_BODY_BYTES,
@@ -131,6 +132,11 @@ export class IngestService {
       }),
     );
     if (!key) throw new AppError("unauthorized", "invalid ingest signature");
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id: key.tenantId, deletedAt: null },
+      select: { status: true, suspendedAt: true, deletedAt: true },
+    });
+    assertTenantCanScan(tenant);
     if (!allowIngestKeyRate(key.id)) {
       throw new AppError("rate_limited", "rate limit exceeded", { retryAfterSec: 60 });
     }

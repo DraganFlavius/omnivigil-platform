@@ -11,6 +11,8 @@ export interface Tenant extends AuditFields, SoftDeletable {
   ssoConfig: SsoConfig | null;
   /** Non-null marks a 14-day pilot; null means no pilot quota. */
   pilotEndsAt: Date | null;
+  /** Set when status becomes suspended; null when active. */
+  suspendedAt: Date | null;
 }
 
 export interface SsoConfig {

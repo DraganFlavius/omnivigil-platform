@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   "rate_limited",
   "scan_quota",
   "asset_quota",
+  "payload_too_large",
   "internal",
 ] as const;
 
@@ -30,6 +31,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   rate_limited: 429,
   scan_quota: 429,
   asset_quota: 409,
+  payload_too_large: 413,
   internal: 500,
 };
 
