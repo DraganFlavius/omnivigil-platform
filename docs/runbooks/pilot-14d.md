@@ -10,7 +10,7 @@ Pilot = `tenants.pilot_ends_at` set (Prisma `pilotEndsAt`). Null = not a pilot; 
 ## What they do not get
 
 - Unverified assets (`OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS` stays false in prod)
-- Email (destinations `email_disabled`; no SMTP)
+- Email digests (`type=email`; log sink unless `OMNIVIGIL_SMTP_URL` / `OMNIVIGIL_MAIL_WEBHOOK`)
 - Slither comparison (not a product surface)
 
 ## Provision

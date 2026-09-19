@@ -4,6 +4,8 @@ export { verifyHmacSha256, parseGithubEvent, parseGitlabEvent } from "./webhooks
 export { pollContract, bytecodeChanged } from "./onchain.js";
 export { buildFindingAlert, deliverAlert } from "./alerts.js";
 export {
+  DESTINATION_TIMEOUT_MS,
+  DESTINATION_WEBHOOK_SPEC,
   assertWebhookDispatchTarget,
   buildDestinationPayload,
   deliverDestinationWebhook,

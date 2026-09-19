@@ -94,10 +94,7 @@ describe("DestinationsService", () => {
   it("rejects loopback and link-local webhook URLs", () => {
     expect(createDestinationSchema.safeParse({ type: "webhook", url: "http://127.0.0.1", secret: "whsec_owner_shared_secret" }).success).toBe(false);
     expect(createDestinationSchema.safeParse({ type: "webhook", url: "http://169.254.169.254", secret: "whsec_owner_shared_secret" }).success).toBe(false);
-    expect(createDestinationSchema.safeParse({ type: "email_disabled" }).success).toBe(false);
-    expect(createDestinationSchema.safeParse({ type: "email_disabled" }).error?.issues[0]?.message).toBe(
-      "email_disabled until Prompt 15+",
-    );
+    expect(createDestinationSchema.safeParse({ type: "email", address: "owner@example.com" }).success).toBe(true);
   });
 });
 

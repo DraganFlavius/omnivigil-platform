@@ -40,7 +40,7 @@ describe("FORCE RLS migration", () => {
     expect(destRls).toMatch(/FORCE ROW LEVEL SECURITY/);
     expect(destRls).toMatch(/tenant_destinations/);
     expect(destRls).toMatch(/tenant_destinations_tenant_id_url_active_key/);
-    expect(destRls).toMatch(/email_disabled until Prompt 15\+/);
+    expect(destRls).toMatch(/DestinationType/);
   });
 
   it("enables and forces RLS on watches and claims with SKIP LOCKED", () => {

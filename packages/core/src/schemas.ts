@@ -4,6 +4,7 @@ import {
   ASSET_TYPES,
   COMPLIANCE_FRAMEWORKS,
   CONTRACT_VMS,
+  DESTINATION_TYPES,
   FEEDBACK_DECISIONS,
   FINDING_ENGINES,
   FINDING_STATUSES,
@@ -477,17 +478,21 @@ export const createOnChainWatchSchema = z.object({
 
 export const createDestinationSchema = z
   .object({
-    type: z.enum(["webhook", "email_disabled"]),
+    type: z.enum(DESTINATION_TYPES),
     url: z.string().max(2048).optional(),
     secret: z.string().max(256).optional(),
+    address: z.string().max(320).optional(),
   })
   .superRefine((value, ctx) => {
-    if (value.type === "email_disabled") {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "email_disabled until Prompt 15+",
-        path: ["type"],
-      });
+    if (value.type === "email") {
+      if (!value.address || !value.address.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "address is required",
+          path: ["address"],
+        });
+      }
+      // Format checked in DestinationsService → 422 unprocessable.
       return;
     }
     if (!value.url) {

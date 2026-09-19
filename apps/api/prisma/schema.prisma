@@ -133,7 +133,7 @@ enum AlertChannel {
 
 enum DestinationType {
   webhook
-  email_disabled
+  email
 }
 
 enum WatchCadence {
@@ -651,7 +651,7 @@ model EvidencePack {
   @@map("evidence_packs")
 }
 
-/// Owner webhook destinations. type=email_disabled until Prompt 15+ (no SMTP).
+/// Owner webhook and email digest destinations.
 model TenantDestination {
   id         String          @id @default(uuid()) @db.Uuid
   tenantId   String          @map("tenant_id") @db.Uuid

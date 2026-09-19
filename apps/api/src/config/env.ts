@@ -57,6 +57,10 @@ export const envSchema = z.object({
     .optional()
     .default("false")
     .transform((value) => value === "true"),
+  /** Optional SMTP connection URL (nodemailer). Unset → log sink for email digests. */
+  OMNIVIGIL_SMTP_URL: z.string().optional().default(""),
+  /** Optional HTTPS mail provider webhook (Resend-style JSON). Preferred over SMTP when set. */
+  OMNIVIGIL_MAIL_WEBHOOK: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof envSchema>;

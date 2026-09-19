@@ -106,7 +106,7 @@ export type WatchCadence = (typeof WATCH_CADENCES)[number];
 export const ALERT_CHANNELS = ["webhook", "slack", "pagerduty"] as const;
 export type AlertChannel = (typeof ALERT_CHANNELS)[number];
 
-export const DESTINATION_TYPES = ["webhook", "email_disabled"] as const;
+export const DESTINATION_TYPES = ["webhook", "email"] as const;
 export type DestinationType = (typeof DESTINATION_TYPES)[number];
 
 export const DESTINATION_EVENTS = ["scan.completed", "finding.regressed"] as const;

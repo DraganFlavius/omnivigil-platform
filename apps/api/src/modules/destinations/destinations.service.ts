@@ -12,6 +12,11 @@ import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
 
 const DEFAULT_EVENTS: DestinationEvent[] = ["scan.completed", "finding.regressed"];
+const MAX_EMAIL_DESTINATIONS = 3;
+
+function isEmailAddress(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 320;
+}
 
 @Injectable()
 export class DestinationsService {
@@ -22,11 +27,62 @@ export class DestinationsService {
 
   async create(principal: AuthenticatedPrincipal, input: unknown) {
     const data = createDestinationSchema.parse(input);
-    if (data.type !== "webhook" || !data.url || !data.secret) {
-      throw new AppError("validation_error", "email_disabled until Prompt 15+");
+    if (data.type === "email") {
+      return this.createEmail(principal, data.address ?? "");
     }
-    const url = data.url;
-    const secret = data.secret;
+    if (data.type !== "webhook" || !data.url || !data.secret) {
+      throw new AppError("validation_error", "webhook requires url and secret");
+    }
+    return this.createWebhook(principal, data.url, data.secret);
+  }
+
+  private async createEmail(principal: AuthenticatedPrincipal, addressRaw: string) {
+    const address = addressRaw.trim().toLowerCase();
+    if (!isEmailAddress(address)) {
+      throw new AppError("unprocessable", "invalid email address");
+    }
+    const pepper = this.config.get("OMNIVIGIL_API_KEY_PEPPER", { infer: true });
+    const secretHash = encryptSecret("email-no-secret", pepper);
+    const row = await this.prisma.withTenant(principal.tenantId, async (tx) => {
+      const activeEmail = await tx.tenantDestination.count({
+        where: { tenantId: principal.tenantId, type: "email", disabledAt: null },
+      });
+      if (activeEmail >= MAX_EMAIL_DESTINATIONS) {
+        throw new AppError("conflict", "at most 3 active email destinations per tenant");
+      }
+      const dup = await tx.tenantDestination.findFirst({
+        where: { tenantId: principal.tenantId, type: "email", url: address, disabledAt: null },
+      });
+      if (dup) {
+        throw new AppError("conflict", "email destination already registered");
+      }
+      const created = await tx.tenantDestination.create({
+        data: {
+          tenantId: principal.tenantId,
+          type: "email",
+          url: address,
+          secretHash,
+          keyPrefix: "email",
+          events: DEFAULT_EVENTS,
+          createdBy: principal.userId,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          tenantId: principal.tenantId,
+          actorUserId: principal.userId,
+          action: "destination.create",
+          entityType: "destination",
+          entityId: created.id,
+          metadata: { type: "email", address },
+        },
+      });
+      return created;
+    });
+    return toPublicDestination(row);
+  }
+
+  private async createWebhook(principal: AuthenticatedPrincipal, url: string, secret: string) {
     const pepper = this.config.get("OMNIVIGIL_API_KEY_PEPPER", { infer: true });
     const keyPrefix = secret.slice(0, 12);
     const secretHash = encryptSecret(secret, pepper);
@@ -94,7 +150,7 @@ export class DestinationsService {
 function toPublicDestination(row: {
   id: string;
   tenantId: string;
-  type: "webhook" | "email_disabled";
+  type: "webhook" | "email";
   url: string;
   keyPrefix: string;
   events: string[];

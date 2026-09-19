@@ -13,6 +13,7 @@ import type { UserRole } from "@omnivigil/core";
 export function DestinationsTab({ role }: { role?: UserRole }) {
   const [rows, setRows] = useState<ApiDestination[]>([]);
   const [url, setUrl] = useState("https://hooks.example.com/ov");
+  const [email, setEmail] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -32,7 +33,7 @@ export function DestinationsTab({ role }: { role?: UserRole }) {
     if (canManage) void load();
   }, [canManage]);
 
-  async function onCreate(event: FormEvent) {
+  async function onCreateWebhook(event: FormEvent) {
     event.preventDefault();
     setPending(true);
     try {
@@ -44,6 +45,23 @@ export function DestinationsTab({ role }: { role?: UserRole }) {
       await load();
     } catch (err) {
       setError(operatorError(err, "Unable to create destination."));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function onCreateEmail(event: FormEvent) {
+    event.preventDefault();
+    setPending(true);
+    try {
+      await apiFetch<ApiDestination>("/v1/destinations", {
+        method: "POST",
+        body: JSON.stringify({ type: "email", address: email }),
+      });
+      setEmail("");
+      await load();
+    } catch (err) {
+      setError(operatorError(err, "Unable to create email destination."));
     } finally {
       setPending(false);
     }
@@ -62,7 +80,7 @@ export function DestinationsTab({ role }: { role?: UserRole }) {
   }
 
   if (!canManage) {
-    return <p className="text-sm text-muted-foreground">Webhook destinations are owner/admin only.</p>;
+    return <p className="text-sm text-muted-foreground">Destinations are owner/admin only.</p>;
   }
 
   return (
@@ -78,7 +96,7 @@ export function DestinationsTab({ role }: { role?: UserRole }) {
           </Button>
         </div>
       ) : null}
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void onCreate(event)}>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void onCreateWebhook(event)}>
         <div className="space-y-1">
           <Label htmlFor="hook-url">HTTPS URL</Label>
           <Input id="hook-url" required value={url} onChange={(event) => setUrl(event.target.value)} className="h-9 w-80" />
@@ -87,10 +105,27 @@ export function DestinationsTab({ role }: { role?: UserRole }) {
           Add webhook
         </Button>
       </form>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => void onCreateEmail(event)}>
+        <div className="space-y-1">
+          <Label htmlFor="digest-email">Digest email</Label>
+          <Input
+            id="digest-email"
+            type="email"
+            required
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className="h-9 w-80"
+          />
+        </div>
+        <Button type="submit" size="sm" disabled={pending}>
+          Add email
+        </Button>
+      </form>
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>URL</TableHead>
+            <TableHead>Type</TableHead>
+            <TableHead>Target</TableHead>
             <TableHead>keyPrefix</TableHead>
             <TableHead />
           </TableRow>
@@ -98,6 +133,7 @@ export function DestinationsTab({ role }: { role?: UserRole }) {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.id}>
+              <TableCell className="text-xs">{row.type}</TableCell>
               <TableCell className="text-xs">{row.url}</TableCell>
               <TableCell>
                 <code className="text-xs">{row.keyPrefix}</code>

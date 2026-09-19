@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   buildDestinationPayload,
@@ -11,9 +11,18 @@ import { decryptSecret } from "../../common/crypto";
 import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
 import { ensureSarifReport } from "../scans/scan-persist";
+import {
+  buildDigestBody,
+  buildDigestSubject,
+  deliverDigestMail,
+  redactDigestFindings,
+  type MailLogger,
+} from "./mailer";
 
 @Injectable()
 export class DestinationDispatchService {
+  private readonly logger = new Logger(DestinationDispatchService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
@@ -31,8 +40,14 @@ export class DestinationDispatchService {
     sarifReportId?: string | null;
     fetchImpl?: typeof fetch;
     lookup?: (hostname: string) => Promise<string[]>;
+    logger?: MailLogger;
   }): Promise<void> {
     const pepper = this.config.get("OMNIVIGIL_API_KEY_PEPPER", { infer: true });
+    const smtpUrl = this.config.get("OMNIVIGIL_SMTP_URL", { infer: true }) ?? "";
+    const mailWebhook = this.config.get("OMNIVIGIL_MAIL_WEBHOOK", { infer: true }) ?? "";
+    const mailLogger: MailLogger = args.logger ?? {
+      info: (obj, msg) => this.logger.log(`${msg ?? "email digest"} ${JSON.stringify(obj)}`),
+    };
     const loaded = await this.prisma.withTenant(args.tenantId, async (tx) => {
       const sarifReportId =
         args.sarifReportId ??
@@ -47,7 +62,7 @@ export class DestinationDispatchService {
           attackPaths: [],
         }));
       const rows = await tx.tenantDestination.findMany({
-        where: { tenantId: args.tenantId, disabledAt: null, type: "webhook" },
+        where: { tenantId: args.tenantId, disabledAt: null },
       });
       return { sarifReportId, rows };
     });
@@ -56,16 +71,6 @@ export class DestinationDispatchService {
       regressedFindings: args.regressedFindings,
     });
     for (const row of loaded.rows) {
-      let secret: string;
-      try {
-        secret = decryptSecret(row.secretHash, pepper);
-      } catch {
-        await this.audit(args.tenantId, args.actorUserId, row.id, "fail", {
-          event: "scan.completed",
-          reason: "secret_unreadable",
-        });
-        continue;
-      }
       for (const item of planned) {
         if (!row.events.includes(item.event)) continue;
         const payload = buildDestinationPayload({
@@ -76,6 +81,38 @@ export class DestinationDispatchService {
           findings: item.findings,
           sarifReportId: loaded.sarifReportId,
         });
+
+        if (row.type === "email") {
+          // Digests only when there is something new/regressed (Prompt 14 new fingerprints).
+          if (item.findings.length === 0) continue;
+          const findings = redactDigestFindings(item.findings);
+          const subject = buildDigestSubject(item.event, findings.length);
+          const text = buildDigestBody({ event: item.event, payload, findings });
+          const result = await deliverDigestMail({
+            mail: { to: row.url, subject, text, event: item.event, findings },
+            config: { smtpUrl, mailWebhook },
+            logger: mailLogger,
+            fetchImpl: args.fetchImpl,
+          });
+          await this.audit(args.tenantId, args.actorUserId, row.id, result.delivered ? "success" : "fail", {
+            event: item.event,
+            sink: result.sink,
+            error: result.errorMessage,
+          });
+          continue;
+        }
+
+        if (row.type !== "webhook") continue;
+        let secret: string;
+        try {
+          secret = decryptSecret(row.secretHash, pepper);
+        } catch {
+          await this.audit(args.tenantId, args.actorUserId, row.id, "fail", {
+            event: item.event,
+            reason: "secret_unreadable",
+          });
+          continue;
+        }
         const result = await deliverDestinationWebhook(
           { url: row.url, secret, payload },
           args.fetchImpl,

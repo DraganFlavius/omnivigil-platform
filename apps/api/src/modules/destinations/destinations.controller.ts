@@ -14,7 +14,7 @@ export class DestinationsController {
   @Post()
   @Auth("webhook:manage")
   @ApiOperation({
-    summary: "Register an owner webhook destination. Raw secret is returned once. email_disabled until Prompt 15+.",
+    summary: "Register an owner webhook or email digest destination. Webhook raw secret is returned once.",
   })
   create(
     @CurrentUser() user: AuthenticatedPrincipal,

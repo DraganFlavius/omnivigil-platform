@@ -32,6 +32,7 @@ export const PROD_CHECK_IDS = [
   "secrets",
   "unverified_assets",
   "oidc",
+  "email_sink",
   "source_repo_allowlist",
   "cookie_secure",
   "engine_child",
@@ -192,6 +193,24 @@ export function checkOidc(env) {
   return result("oidc", "PASS", "OIDC redirect URI is https");
 }
 
+/** Email digests fall back to the log sink when neither transport is configured. */
+export function checkEmailSink(env) {
+  const nodeEnv = firstPresent(env, ["NODE_ENV"]);
+  const smtp = firstPresent(env, ["OMNIVIGIL_SMTP_URL"]).trim();
+  const webhook = firstPresent(env, ["OMNIVIGIL_MAIL_WEBHOOK"]).trim();
+  if (smtp || webhook) {
+    return result("email_sink", "PASS", "email transport configured");
+  }
+  if (nodeEnv === "production") {
+    return result(
+      "email_sink",
+      "WARN",
+      "OMNIVIGIL_SMTP_URL and OMNIVIGIL_MAIL_WEBHOOK unset; email destinations use log sink",
+    );
+  }
+  return result("email_sink", "PASS", "non-production may use log sink");
+}
+
 function isRawIpHost(host) {
   const h = host.replace(/^\[|\]$/g, "");
   if (/^(\d{1,3}\.){3}\d{1,3}$/.test(h)) return true;
@@ -285,6 +304,7 @@ export function evaluateProdChecks(env, options = {}) {
     checkSecrets(env),
     checkUnverifiedAssets(env),
     checkOidc(env),
+    checkEmailSink(env),
     checkSourceRepoAllowlist(env),
     checkCookieSecure(env),
     checkEngineChild(options),

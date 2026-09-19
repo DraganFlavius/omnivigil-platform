@@ -18,6 +18,7 @@ import {
   checkDbRole,
   checkEngineChild,
   checkOidc,
+  checkEmailSink,
   checkSecrets,
   checkSourceRepoAllowlist,
   checkUnverifiedAssets,
@@ -203,6 +204,13 @@ describe("checkEngineChild", () => {
   });
 });
 
+describe("checkEmailSink", () => {
+  it("warns in production when email transport is unset", () => {
+    expect(checkEmailSink(baseEnv()).status).toBe("WARN");
+    expect(checkEmailSink(baseEnv({ OMNIVIGIL_MAIL_WEBHOOK: "https://mail.example/hook" })).status).toBe("PASS");
+  });
+});
+
 describe("fixtures", () => {
   it("good dummy env passes every check (engine-child stubbed present)", () => {
     const env = loadEnvFile(goodEnvPath);
@@ -213,6 +221,7 @@ describe("fixtures", () => {
       ["secrets", "PASS"],
       ["unverified_assets", "PASS"],
       ["oidc", "PASS"],
+      ["email_sink", "WARN"],
       ["source_repo_allowlist", "PASS"],
       ["cookie_secure", "PASS"],
       ["engine_child", "PASS"],
