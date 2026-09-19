@@ -15,6 +15,7 @@ import { CurrentUser } from "../../common/current-user.decorator";
 import { attachSessionCookies, clearSessionCookies } from "../../common/session-cookies";
 import { ZodPipe } from "../../common/zod-pipe";
 import { AuthService, type AuthTokenResponse } from "./auth.service";
+import { clientIpFromRequest } from "./auth-throttle";
 import { OidcService } from "./oidc.service";
 
 @ApiTags("auth")
@@ -40,10 +41,14 @@ export class AuthController {
   @ApiOperation({ summary: "Authenticate with email and password." })
   @ApiOkResponse({ description: "JWT issued." })
   async login(
+    @Req() req: Request,
     @Body(new ZodPipe(loginSchema)) body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.withSessionCookies(res, await this.auth.login(body));
+    return this.withSessionCookies(
+      res,
+      await this.auth.login(body, { clientIp: clientIpFromRequest(req) }),
+    );
   }
 
   @Post("invite/accept")
@@ -51,15 +56,20 @@ export class AuthController {
   @ApiOperation({ summary: "Accept a one-time invite token and issue a session cookie." })
   @ApiOkResponse({ description: "Invite accepted; JWT issued." })
   async acceptInvite(
+    @Req() req: Request,
     @Body(new ZodPipe(acceptInviteSchema)) body: unknown,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.withSessionCookies(res, await this.auth.acceptInvite(body));
+    return this.withSessionCookies(
+      res,
+      await this.auth.acceptInvite(body, { clientIp: clientIpFromRequest(req) }),
+    );
   }
 
   @Get("oidc/start")
   @ApiOperation({ summary: "Redirect a human to the configured OIDC IdP (authorization code + PKCE)." })
   async oidcStart(@Req() req: Request, @Res() res: Response): Promise<void> {
+    await this.auth.throttleOidcStartIp(clientIpFromRequest(req));
     await this.oidc.start(req, res);
   }
 

@@ -28,6 +28,15 @@ import { toPrincipal, toTenant, toUser } from "../../common/mappers";
 import { PrismaService } from "../../prisma/prisma.service";
 import { assertTenantAccessible } from "../tenants/tenant-active";
 import { DEFAULT_API_KEY_SCOPES } from "./membership";
+import {
+  assertInviteAcceptThrottles,
+  assertLoginThrottles,
+  consumeAuthThrottle,
+  createMemoryAuthThrottleStore,
+  createPrismaAuthThrottleStore,
+  loginIpKey,
+  type AuthThrottleStore,
+} from "./auth-throttle";
 
 interface JwtPayload {
   sub: string;
@@ -68,11 +77,20 @@ export interface ApiKeyView {
 
 @Injectable()
 export class AuthService {
+  private readonly throttles: AuthThrottleStore;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService<Env, true>,
-  ) {}
+    throttles?: AuthThrottleStore,
+  ) {
+    this.throttles =
+      throttles ??
+      (typeof (prisma as { $queryRaw?: unknown }).$queryRaw === "function"
+        ? createPrismaAuthThrottleStore(prisma)
+        : createMemoryAuthThrottleStore());
+  }
 
   async register(input: unknown): Promise<AuthTokenResponse> {
     const data = createTenantSchema.parse(input);
@@ -118,8 +136,12 @@ export class AuthService {
     }
   }
 
-  async login(input: unknown): Promise<AuthTokenResponse> {
+  async login(input: unknown, opts?: { clientIp?: string }): Promise<AuthTokenResponse> {
     const data = loginSchema.parse(input);
+    await assertLoginThrottles(this.throttles, {
+      ip: opts?.clientIp ?? "0.0.0.0",
+      email: data.email,
+    });
     const user = await this.prisma.withIdentityLookup((tx) =>
       tx.user.findFirst({
         where: { email: data.email.toLowerCase(), deletedAt: null },
@@ -145,6 +167,11 @@ export class AuthService {
       }),
     );
     return issued;
+  }
+
+  /** Optional: OIDC start shares the login IP bucket (10 / 15m). */
+  async throttleOidcStartIp(clientIp: string): Promise<void> {
+    await consumeAuthThrottle(this.throttles, loginIpKey(clientIp));
   }
 
   /**
@@ -421,8 +448,12 @@ export class AuthService {
     );
   }
 
-  async acceptInvite(input: unknown): Promise<AuthTokenResponse> {
+  async acceptInvite(input: unknown, opts?: { clientIp?: string }): Promise<AuthTokenResponse> {
     const data = acceptInviteSchema.parse(input);
+    await assertInviteAcceptThrottles(this.throttles, {
+      ip: opts?.clientIp ?? "0.0.0.0",
+      token: data.token,
+    });
     const pepper = this.config.get("OMNIVIGIL_API_KEY_PEPPER", { infer: true });
     const inviteTokenHash = hashApiKey(data.token, pepper);
     const user = await this.prisma.withIdentityLookup((tx) =>

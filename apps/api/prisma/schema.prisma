@@ -750,3 +750,14 @@ model WorkerHeartbeat {
 
   @@map("worker_heartbeats")
 }
+
+/// Auth endpoint throttles (login / invite accept). Not tenant-scoped.
+model AuthThrottle {
+  key         String   @id @db.VarChar(191)
+  windowStart DateTime @map("window_start") @db.Timestamptz(6)
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([windowStart])
+  @@map("auth_throttles")
+}
