@@ -20,7 +20,7 @@ export type DigestMail = {
   findings: Array<Pick<WebhookFinding, "fingerprint" | "severity" | "detectorId">>;
 };
 
-const require = createRequire(__filename);
+const nodeRequire = createRequire(__filename);
 
 export function redactDigestFindings(
   findings: WebhookFinding[],
@@ -75,7 +75,7 @@ async function sendViaSmtp(smtpUrl: string, mail: DigestMail): Promise<void> {
     createTransport: (url: string) => { sendMail: (opts: Record<string, string>) => Promise<unknown> };
   };
   try {
-    nodemailer = require("nodemailer") as typeof nodemailer;
+    nodemailer = nodeRequire("nodemailer") as typeof nodemailer;
   } catch {
     throw new Error("nodemailer is not installed; set OMNIVIGIL_MAIL_WEBHOOK or install nodemailer");
   }

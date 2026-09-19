@@ -139,10 +139,11 @@ async function spawnWorker(env, apiDir, distWorker, workerMetrics, stderrBag) {
   return worker;
 }
 
-async function spawnApi() {
+/** Spawn API + worker. Optional envOverrides (e.g. OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS). */
+export async function spawnApi(envOverrides = {}) {
   const port = Number(process.env.OMNIVIGIL_HTTP_PORT) || (await freePort());
   const metricsPort = await freePort();
-  const env = e2eEnv(port, metricsPort);
+  const env = { ...e2eEnv(port, metricsPort), ...envOverrides };
   const apiDir = join(root, "apps", "api");
   const distMain = join(apiDir, "dist", "main.js");
   const distWorker = join(apiDir, "dist", "worker.js");
@@ -343,3 +344,5 @@ if (invokedDirectly) {
     process.exit(1);
   });
 }
+
+export { request, waitForHealth, freePort, e2eEnv, root as e2eRoot };

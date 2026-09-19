@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   createProjectSchema,
@@ -47,6 +47,7 @@ export class ProjectsController {
   }
 
   @Post(":id/demo-scan")
+  @HttpCode(201)
   @Auth("scan:create")
   @Roles("owner", "admin")
   @ApiOperation({
