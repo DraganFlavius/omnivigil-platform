@@ -1,8 +1,9 @@
-import { assertPublicHttpUrl } from "./input-guard.js";
+import { assertOwnerWebhookUrl } from "./input-guard.js";
 
 /**
  * Tenant configs must not carry rpcUrl (SSRF). The control plane injects RPC
  * from OMNIVIGIL_RPC_ALLOWLIST: `1=https://rpc.example/eth,8453=https://rpc.example/base`.
+ * HTTPS only; same private-host posture as owner webhooks.
  */
 export function parseRpcAllowlist(raw: string | undefined): Map<number, string> {
   const out = new Map<number, string>();
@@ -15,7 +16,7 @@ export function parseRpcAllowlist(raw: string | undefined): Map<number, string> 
     const chainId = Number(trimmed.slice(0, eq));
     const url = trimmed.slice(eq + 1).trim();
     if (!Number.isInteger(chainId) || chainId <= 0 || !url) continue;
-    assertPublicHttpUrl(url);
+    assertOwnerWebhookUrl(url);
     out.set(chainId, url);
   }
   return out;

@@ -48,6 +48,8 @@ export const engineChildJobSchema = z.object({
     address: z.string().nullable().optional(),
   }),
   rpcUrl: z.string().max(2048).nullable().optional(),
+  /** sha256 of allowlisted eth_getCode result; hash only — never full bytecode in webhooks. */
+  bytecodeHash: z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
   relatedContracts: z
     .array(
       z.object({

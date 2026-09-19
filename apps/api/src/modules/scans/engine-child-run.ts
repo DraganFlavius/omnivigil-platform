@@ -70,6 +70,7 @@ export async function runAssetInEngineChild(args: {
   engine: "blockchain" | "traditional";
   asset: Asset;
   rpcUrl?: string | null;
+  bytecodeHash?: string | null;
   relatedContracts?: EngineChildJob["relatedContracts"];
   relatedBlockchainFindings?: EngineChildJob["relatedBlockchainFindings"];
   scriptPath?: string;
@@ -98,6 +99,7 @@ export async function runAssetInEngineChild(args: {
       engine: args.engine,
       asset: leanAsset(args.asset),
       rpcUrl: args.rpcUrl ?? null,
+      bytecodeHash: args.bytecodeHash ?? null,
       relatedContracts: args.relatedContracts,
       relatedBlockchainFindings: args.relatedBlockchainFindings,
       outputPath,

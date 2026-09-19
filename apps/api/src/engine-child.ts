@@ -34,20 +34,24 @@ async function runJob(jobPath: string): Promise<EngineChildOutput> {
       throw new AppError("validation_error", `invalid contract config for asset ${job.asset.id}`);
     }
     const input = inputFromContractConfig(job.asset.name, parsed.data, {
-      rpcUrl: job.rpcUrl ?? undefined,
+      // Worker prefetches eth_getCode into config.bytecode. Never pass rpcUrl —
+      // v1 forbids eth_call / eth_send* from the child.
     });
     if (
       (!input.sources || input.sources.length === 0) &&
       !input.bytecode &&
-      !input.rpcUrl &&
       !parsed.data.sourceLocator
     ) {
       throw new AppError(
         "validation_error",
-        "contract asset needs sources, bytecode, or rpcUrl for a blockchain scan",
+        "contract asset needs sources, bytecode, or an allowlisted RPC for a blockchain scan",
       );
     }
     const result = await new BlockchainEngine({ skipExternalTools: skipExternal() }).scan(input);
+    const hashEvidence =
+      typeof job.bytecodeHash === "string" && /^[a-f0-9]{64}$/.test(job.bytecodeHash)
+        ? { bytecodeHash: job.bytecodeHash }
+        : {};
     return {
       findings: result.findings.map((finding) => ({
         detectorId: finding.detectorId,
@@ -62,7 +66,7 @@ async function runJob(jobPath: string): Promise<EngineChildOutput> {
         impact: finding.impact,
         recommendation: finding.recommendation,
         references: finding.references,
-        evidence: { ...finding.evidence, detectorId: finding.detectorId },
+        evidence: { ...finding.evidence, ...hashEvidence, detectorId: finding.detectorId },
         falsePositiveProbability: finding.falsePositiveProbability,
         engines: finding.engines,
       })),

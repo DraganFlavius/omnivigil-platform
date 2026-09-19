@@ -1,7 +1,8 @@
 export { runWorkflow } from "./workflow.js";
 export { ingest } from "./ingest.js";
 export { verifyHmacSha256, parseGithubEvent, parseGitlabEvent } from "./webhooks.js";
-export { pollContract, bytecodeChanged } from "./onchain.js";
+export { pollContract, bytecodeChanged, ethGetCode, assertReadOnlyRpcMethod, RPC_READ_METHODS, ETH_GET_CODE_TIMEOUT_MS } from "./onchain.js";
+export type { OnChainSnapshot, EthGetCodeResult } from "./onchain.js";
 export { buildFindingAlert, deliverAlert } from "./alerts.js";
 export {
   DESTINATION_TIMEOUT_MS,

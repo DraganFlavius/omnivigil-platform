@@ -2,7 +2,6 @@
 import {
   AppError,
   contractAssetConfigSchema,
-  rpcUrlForChain,
   type Asset,
 } from "@omnivigil/core";
 import { runWorkflow, deliverAlert, type EngineDraft, type EngineJobResult } from "@omnivigil/orchestrator";
@@ -12,6 +11,7 @@ import { PrismaService } from "../../prisma/prisma.service";
 import { DestinationDispatchService } from "../destinations/destination-dispatch.service";
 import { persistWorkflowOutput } from "./scan-persist";
 import { runAssetInEngineChild } from "./engine-child-run";
+import { fetchVerifiedContractBytecode } from "./contract-rpc-fetch";
 import {
   SCAN_HEARTBEAT_MS,
   SCAN_LEASE_MS,
@@ -276,25 +276,30 @@ export class ScanRunnerService {
     if (!parsed.success) {
       throw new AppError("validation_error", `invalid contract config for asset ${asset.id}`);
     }
-    const rpcUrl = rpcUrlForChain(parsed.data.chainId, process.env.OMNIVIGIL_RPC_ALLOWLIST);
-    if (
-      (!parsed.data.sources || Object.keys(parsed.data.sources).length === 0) &&
-      !parsed.data.bytecode &&
-      !rpcUrl &&
-      !parsed.data.sourceLocator
-    ) {
+    const materials = await fetchVerifiedContractBytecode({
+      ownershipStatus: asset.ownershipStatus,
+      config: parsed.data,
+      allowlistRaw: process.env.OMNIVIGIL_RPC_ALLOWLIST,
+    });
+    const bytecode = materials.bytecode;
+    const hasSources = Boolean(parsed.data.sources && Object.keys(parsed.data.sources).length > 0);
+    if (!hasSources && !bytecode && !parsed.data.sourceLocator) {
       throw new AppError(
         "validation_error",
-        "contract asset needs sources, bytecode, or rpcUrl for a blockchain scan",
+        "contract asset needs sources, bytecode, or an allowlisted RPC for a blockchain scan",
         { scanErrorCode: "scan_no_sources" },
       );
     }
+    const configForChild = bytecode ? { ...parsed.data, bytecode } : parsed.data;
+    const assetForChild: Asset = { ...asset, config: configForChild };
+    // Never pass rpcUrl into the child (v1 = eth_getCode in the worker only).
     return runAssetInEngineChild({
       tenantId,
       scanId,
       engine: "blockchain",
-      asset,
-      rpcUrl: rpcUrl ?? null,
+      asset: assetForChild,
+      rpcUrl: null,
+      bytecodeHash: materials.bytecodeHash ?? null,
     });
   }
 
