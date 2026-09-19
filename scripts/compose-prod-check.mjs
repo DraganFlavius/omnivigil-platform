@@ -26,6 +26,17 @@ export function serviceBlock(yaml, name) {
   return next === -1 ? rest : rest.slice(0, next);
 }
 
+/** api/worker must set user: with uid ≥ 1000 (not root). */
+export function assertServiceNonRoot(block, name) {
+  const m = block.match(/^\s*user:\s*["']?(\d+)(?::(\d+))?["']?\s*$/m);
+  if (!m) fail(`${name} must set user: to a numeric non-root uid`);
+  const uid = Number(m[1]);
+  if (!Number.isFinite(uid) || uid < 1000) {
+    fail(`${name} user uid must be ≥ 1000 (got ${m[1]})`);
+  }
+  return uid;
+}
+
 export function assertComposeProdShape(yaml) {
   for (const name of ["postgres", "migrate", "api", "worker", "web"]) {
     if (!serviceBlock(yaml, name)) fail(`missing service: ${name}`);
@@ -53,6 +64,7 @@ export function assertComposeProdShape(yaml) {
     if (/volumes:[\s\S]*?\.env(?:\.|$)/.test(block) || /:\s*\.\/\.env/.test(block)) {
       fail(`${name} must not bind-mount a host .env file`);
     }
+    assertServiceNonRoot(block, name);
   }
 
   const web = serviceBlock(yaml, "web");

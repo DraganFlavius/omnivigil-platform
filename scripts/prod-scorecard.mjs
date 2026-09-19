@@ -28,6 +28,7 @@ export const PASS_ROWS = /** @type {const} */ ([
   "backup_refuses_app_role",
   "self_scan_script",
   "ingest_replay_postgres",
+  "api_worker_non_root",
 ]);
 
 export const RESIDUAL_ROWS = /** @type {const} */ ([
@@ -229,6 +230,25 @@ export const ROWS = [
         "claimIngestReplay",
         "ingest_replays",
       ]);
+    },
+  },
+  {
+    id: "api_worker_non_root",
+    status: "PASS",
+    label: "api/worker containers non-root",
+    evidence: "docker-compose.prod-sim.yml",
+    check(ctx) {
+      const miss = needFile(ctx, this.evidence);
+      if (miss) return miss;
+      const text = ctx.read(this.evidence) ?? "";
+      for (const name of ["api", "worker"]) {
+        const re = new RegExp(`^  ${name}:\\r?\\n([\\s\\S]*?)(?=^  [a-zA-Z0-9_-]+:\\s*$|\\Z)`, "m");
+        const block = re.exec(text)?.[1] ?? "";
+        const m = block.match(/^\s*user:\s*["']?(\d+)(?::(\d+))?["']?\s*$/m);
+        if (!m) return `${name} missing user: non-root`;
+        if (Number(m[1]) < 1000) return `${name} user uid ${m[1]} < 1000`;
+      }
+      return null;
     },
   },
   {

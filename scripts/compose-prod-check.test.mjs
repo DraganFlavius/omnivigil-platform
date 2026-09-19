@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import {
   assertComposeProdShape,
   assertEnvExampleRoles,
+  assertServiceNonRoot,
   COMPOSE_FILE,
   ENV_EXAMPLE,
   runComposeProdCheck,
@@ -20,6 +21,16 @@ describe("compose-prod-check", () => {
     assert.match(serviceBlock(yaml, "migrate"), /MIGRATE_DATABASE_URL/);
     assert.match(serviceBlock(yaml, "api"), /DATABASE_URL:\s*\$\{DATABASE_URL\}/);
     assert.match(serviceBlock(yaml, "worker"), /DATABASE_URL:\s*\$\{DATABASE_URL\}/);
+  });
+
+  it("api and worker set user non-root (uid ≥ 1000)", () => {
+    const yaml = readFileSync(COMPOSE_FILE, "utf8");
+    const apiUid = assertServiceNonRoot(serviceBlock(yaml, "api"), "api");
+    const workerUid = assertServiceNonRoot(serviceBlock(yaml, "worker"), "worker");
+    assert.ok(apiUid >= 1000);
+    assert.ok(workerUid >= 1000);
+    assert.match(serviceBlock(yaml, "api"), /user:\s*["']?65532/);
+    assert.match(serviceBlock(yaml, "worker"), /user:\s*["']?65532/);
   });
 
   it("rejects a compose where api uses MIGRATE_DATABASE_URL", () => {

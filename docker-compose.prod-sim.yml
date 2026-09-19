@@ -3,6 +3,7 @@
 #   cp .env.compose.example .env.compose
 #   docker compose -f docker-compose.prod-sim.yml --env-file .env.compose up --build
 # Secrets come from --env-file only (not committed). Do not bind-mount host .env into api/worker.
+# api/worker run as uid 65532 (distroless nonroot). Migrate image also USER 65532.
 # See docs/runbooks/compose-prod.md
 
 name: omnivigil-prod-sim

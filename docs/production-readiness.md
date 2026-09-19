@@ -16,6 +16,7 @@ Operator scorecard. Status is `PASS`, `FAIL`, or `RESIDUAL`. Evidence is a repo 
 | Backup script refuses omnivigil_app | PASS | `scripts/backup.mjs` |
 | self-scan script exists | PASS | `scripts/security-self-scan.mjs` |
 | Ingest replay store is Postgres | PASS | `apps/api/prisma/migrations/20260919210000_ingest_replays/migration.sql` |
+| api/worker containers non-root | PASS | `docker-compose.prod-sim.yml` |
 | Engine child same OS user (no gVisor) | RESIDUAL | `docs/adr/0010-worker-isolation.md` |
 | Email sink is log unless SMTP/WEBHOOK set | RESIDUAL | `apps/api/src/modules/destinations/mailer.ts` |
 | OIDC JIT off (no SCIM) | RESIDUAL | `apps/api/src/modules/auth/auth.service.ts` |
