@@ -50,7 +50,7 @@ describe("prod-scorecard", () => {
       assert.ok(md.includes(row.label), `doc missing label: ${row.label}`);
       assert.ok(md.includes(row.status), `doc missing status for ${row.id}`);
     }
-    assert.equal(PASS_ROWS.length, 11);
-    assert.equal(RESIDUAL_ROWS.length, 8);
+    assert.equal(PASS_ROWS.length, 12);
+    assert.equal(RESIDUAL_ROWS.length, 7);
   });
 });

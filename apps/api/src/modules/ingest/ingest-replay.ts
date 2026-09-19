@@ -1,29 +1,50 @@
 /**
- * In-memory replay cache for HMAC ingest.
- * Multi-replica production must replace this with Redis SETNX + TTL.
- * Do not add Redis in this prompt unless it is already a required runtime.
+ * Postgres-backed HMAC ingest replay window (10 minutes).
+ * Shared across API replicas. Later job may DELETE WHERE created_at < now() - interval '10 minutes';
+ * (also pruned cheaply at the start of each claim).
  */
-const REPLAY_TTL_MS = 10 * 60 * 1000;
-const seen = new Map<string, number>();
+import { Prisma } from "@prisma/client";
+import { isUniqueViolation } from "../../common/http";
 
-export function ingestReplayKey(keyId: string, ts: number, bodyHash: string): string {
-  return `${keyId}:${ts}:${bodyHash}`;
-}
+export const INGEST_REPLAY_TTL_MINUTES = 10;
 
-export function rememberIngestReplay(key: string, now = Date.now()): boolean {
-  pruneIngestReplay(now);
-  const exp = seen.get(key);
-  if (exp && exp > now) return true;
-  seen.set(key, now + REPLAY_TTL_MS);
-  return false;
-}
+export type IngestReplayStore = {
+  $executeRaw: (query: TemplateStringsArray, ...values: unknown[]) => Promise<unknown>;
+  ingestReplay: {
+    create: (args: {
+      data: { keyId: string; ts: bigint; bodyHash: string };
+    }) => Promise<unknown>;
+  };
+};
 
-export function pruneIngestReplay(now = Date.now()): void {
-  for (const [key, exp] of seen) {
-    if (exp <= now) seen.delete(key);
+/** @returns true if this (keyId, ts, bodyHash) was already seen within the TTL window. */
+export async function claimIngestReplay(
+  db: IngestReplayStore,
+  opts: { keyId: string; ts: number; bodyHash: string },
+): Promise<boolean> {
+  await db.$executeRaw`
+    DELETE FROM ingest_replays
+    WHERE created_at < now() - interval '10 minutes'
+  `;
+  try {
+    await db.ingestReplay.create({
+      data: {
+        keyId: opts.keyId,
+        ts: BigInt(opts.ts),
+        bodyHash: opts.bodyHash,
+      },
+    });
+    return false;
+  } catch (error) {
+    if (isUniqueViolation(error)) return true;
+    throw error;
   }
 }
 
-export function resetIngestReplayForTests(): void {
-  seen.clear();
+/** Test helper: build a PrismaClientKnownRequestError P2002. */
+export function uniqueViolationForTests(): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
+    code: "P2002",
+    clientVersion: "test",
+  });
 }

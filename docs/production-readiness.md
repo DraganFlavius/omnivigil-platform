@@ -15,8 +15,8 @@ Operator scorecard. Status is `PASS`, `FAIL`, or `RESIDUAL`. Evidence is a repo 
 | Compose prod-sim splits migrate owner vs api app-role | PASS | `docker-compose.prod-sim.yml` |
 | Backup script refuses omnivigil_app | PASS | `scripts/backup.mjs` |
 | self-scan script exists | PASS | `scripts/security-self-scan.mjs` |
+| Ingest replay store is Postgres | PASS | `apps/api/prisma/migrations/20260919210000_ingest_replays/migration.sql` |
 | Engine child same OS user (no gVisor) | RESIDUAL | `docs/adr/0010-worker-isolation.md` |
-| Ingest replay store is in-memory | RESIDUAL | `apps/api/src/modules/ingest/ingest-replay.ts` |
 | Email sink is log unless SMTP/WEBHOOK set | RESIDUAL | `apps/api/src/modules/destinations/mailer.ts` |
 | OIDC JIT off (no SCIM) | RESIDUAL | `apps/api/src/modules/auth/auth.service.ts` |
 | No customer-managed KMS | RESIDUAL | `infra/terraform/modules/kms/` |

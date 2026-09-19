@@ -27,11 +27,11 @@ export const PASS_ROWS = /** @type {const} */ ([
   "compose_migrate_vs_app_role",
   "backup_refuses_app_role",
   "self_scan_script",
+  "ingest_replay_postgres",
 ]);
 
 export const RESIDUAL_ROWS = /** @type {const} */ ([
   "engine_child_same_os_user",
-  "ingest_replay_in_memory",
   "email_sink_log_default",
   "oidc_jit_off_no_scim",
   "no_customer_managed_kms",
@@ -218,17 +218,24 @@ export const ROWS = [
     },
   },
   {
+    id: "ingest_replay_postgres",
+    status: "PASS",
+    label: "Ingest replay store is Postgres",
+    evidence: "apps/api/prisma/migrations/20260919210000_ingest_replays/migration.sql",
+    check(ctx) {
+      const a = needIncludes(ctx, this.evidence, ["ingest_replays", "body_hash"]);
+      if (a) return a;
+      return needIncludes(ctx, "apps/api/src/modules/ingest/ingest-replay.ts", [
+        "claimIngestReplay",
+        "ingest_replays",
+      ]);
+    },
+  },
+  {
     id: "engine_child_same_os_user",
     status: "RESIDUAL",
     label: "Engine child same OS user (no gVisor)",
     evidence: "docs/adr/0010-worker-isolation.md",
-    check: () => null,
-  },
-  {
-    id: "ingest_replay_in_memory",
-    status: "RESIDUAL",
-    label: "Ingest replay store is in-memory",
-    evidence: "apps/api/src/modules/ingest/ingest-replay.ts",
     check: () => null,
   },
   {

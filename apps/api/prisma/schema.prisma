@@ -728,6 +728,19 @@ model IngestKey {
   @@map("ingest_keys")
 }
 
+/// HMAC ingest replay window (Prompt 20 TTL = 10 minutes). Shared across API replicas.
+/// Later job: DELETE WHERE created_at < now() - interval '10 minutes' (also pruned on claim).
+model IngestReplay {
+  keyId     String   @map("key_id") @db.Uuid
+  ts        BigInt
+  bodyHash  String   @map("body_hash") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([keyId, ts, bodyHash])
+  @@index([createdAt])
+  @@map("ingest_replays")
+}
+
 /// Process-global worker liveness. One row (id=default) is enough; not tenant-scoped.
 model WorkerHeartbeat {
   id          String   @id @default("default") @db.VarChar(64)

@@ -12,7 +12,7 @@ import { IngestKeysController } from "./ingest-keys.controller";
 import { IngestService } from "./ingest.service";
 import { signIngestBody } from "./ingest-hmac";
 import { resetIngestKeyRateForTests } from "./ingest-rate";
-import { resetIngestReplayForTests } from "./ingest-replay";
+import { uniqueViolationForTests } from "./ingest-replay";
 import { sanitizeIngestEvidence } from "./ingest-sanitize";
 
 const tenantId = "11111111-1111-4111-8111-111111111111";
@@ -48,13 +48,13 @@ function context(user: AuthenticatedPrincipal) {
 }
 
 afterEach(() => {
-  resetIngestReplayForTests();
   resetIngestKeyRateForTests();
 });
 
 function mockWorld() {
   const keys: Array<Record<string, unknown>> = [];
   const findings: Array<Record<string, unknown>> = [];
+  const replayRows = new Set<string>();
   const scans = new Map([
     [
       scanA,
@@ -118,8 +118,20 @@ function mockWorld() {
     auditEvent: { create: async () => ({}) },
   };
   const prisma = {
+    $executeRaw: async () => undefined,
+    ingestReplay: {
+      create: async ({ data }: { data: { keyId: string; ts: bigint; bodyHash: string } }) => {
+        const k = `${data.keyId}:${data.ts.toString()}:${data.bodyHash}`;
+        if (replayRows.has(k)) throw uniqueViolationForTests();
+        replayRows.add(k);
+        return data;
+      },
+    },
     withTenant: async (_tid: string, fn: (inner: typeof tx) => Promise<unknown>) => fn(tx),
     withIdentityLookup: async (fn: (inner: typeof tx) => Promise<unknown>) => fn(tx),
+    tenant: {
+      findFirst: async () => ({ status: "active", suspendedAt: null, deletedAt: null }),
+    },
     keys,
     findings,
   };

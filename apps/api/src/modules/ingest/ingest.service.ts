@@ -19,7 +19,7 @@ import {
   verifyIngestSignature,
 } from "./ingest-hmac";
 import { allowIngestKeyRate } from "./ingest-rate";
-import { ingestReplayKey, rememberIngestReplay } from "./ingest-replay";
+import { claimIngestReplay } from "./ingest-replay";
 import { ingestFindingToDraft } from "./ingest-sanitize";
 
 const ALLOWED_SCAN_STATUSES = new Set(["queued", "running", "completed"]);
@@ -151,7 +151,7 @@ export class IngestService {
       throw new AppError("unauthorized", "invalid ingest signature");
     }
     const bodyHash = sha256Hex(opts.rawBody);
-    if (rememberIngestReplay(ingestReplayKey(key.id, ts, bodyHash))) {
+    if (await claimIngestReplay(this.prisma, { keyId: key.id, ts, bodyHash })) {
       throw new AppError("unauthorized", "ingest replay rejected");
     }
     let parsedJson: unknown;
