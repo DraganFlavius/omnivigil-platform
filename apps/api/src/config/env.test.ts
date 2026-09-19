@@ -35,6 +35,7 @@ describe("environment validation", () => {
       }).OMNIVIGIL_WORKER_POLL_MS,
     ).toBe(200);
     expect(parsed.OMNIVIGIL_AI_PROVIDER).toBe("mock");
+    expect(parsed.OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS).toBe(false);
   });
 });
 

@@ -13,6 +13,7 @@ import {
   assertRepoOnAllowlist,
   cloneAllowlistedRepo,
   collectDashboardSources,
+  parseAllowlistedRepo,
   removeCloneTree,
 } from "./github-import";
 
@@ -38,6 +39,8 @@ export class GithubImportService {
     if (body.url) {
       assertRepoOnAllowlist(body.url, allowlist);
     }
+    // Allowlist is operator-controlled (OMNIVIGIL_SOURCE_REPO_ALLOWLIST), not tenant-controlled.
+    const spec = parseAllowlistedRepo(allowlist);
     const ref = body.ref ?? "main";
 
     const asset = await this.prisma.withTenant(principal.tenantId, (tx) =>
@@ -66,11 +69,16 @@ export class GithubImportService {
       }
       const sources = scanSourcesSchema.parse(files);
       const prior = (asset.config ?? {}) as Record<string, unknown>;
+      const now = new Date();
       await this.prisma.withTenant(principal.tenantId, (tx) =>
         tx.asset.update({
           where: { id: asset.id },
           data: {
-            config: { ...prior, sources } as object,
+            config: { ...prior, sources, repo: spec.cloneUrl } as object,
+            ownershipStatus: "verified",
+            ownershipMethod: "github_admin",
+            ownershipVerifiedAt: now,
+            ownershipRepo: `${spec.host}/${spec.owner}/${spec.name}`,
             updatedBy: principal.userId,
           },
         }),

@@ -2,6 +2,8 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post } from
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import {
   createAssetSchema,
+  ownershipDnsBodySchema,
+  ownershipSigBodySchema,
   updateAssetSchema,
   type AuthenticatedPrincipal,
 } from "@omnivigil/core";
@@ -70,6 +72,40 @@ export class AssetsController {
     @Body(new ZodPipe(updateAssetSchema)) body: unknown,
   ) {
     return this.assets.update(user, id, body);
+  }
+
+  @Post("assets/:id/ownership/dns")
+  @Auth("asset:update")
+  @ApiOperation({ summary: "Issue or verify a DNS TXT ownership token for the asset hostname." })
+  ownershipDns(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body(new ZodPipe(ownershipDnsBodySchema)) body: unknown,
+  ) {
+    return this.assets.ownershipDns(user, id, body);
+  }
+
+  @Post("assets/:id/ownership/sig")
+  @Auth("asset:update")
+  @ApiOperation({
+    summary: "Verify EOA personal_sign ownership. Contract wallets / Gnosis Safe are not supported.",
+  })
+  ownershipSig(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Body(new ZodPipe(ownershipSigBodySchema)) body: unknown,
+  ) {
+    return this.assets.ownershipSig(user, id, body);
+  }
+
+  @Post("assets/:id/ownership/demo")
+  @Auth("asset:update")
+  @ApiOperation({ summary: "Local-demo break-glass ownership. Disabled unless OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS=true." })
+  ownershipDemo(
+    @CurrentUser() user: AuthenticatedPrincipal,
+    @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+  ) {
+    return this.assets.ownershipDemo(user, id);
   }
 
   @Delete("assets/:id")

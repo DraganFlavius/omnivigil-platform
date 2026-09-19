@@ -24,7 +24,7 @@ const EXAMPLE_SECRETS = new Set([
 export const PRODUCTION_ROLE_PROBE_SQL =
   "SELECT current_user, rolbypassrls, rolsuper FROM pg_roles WHERE rolname = current_user";
 
-export type ProductionIdentityCheck = "jwt" | "pepper" | "db_role";
+export type ProductionIdentityCheck = "jwt" | "pepper" | "db_role" | "unverified_assets";
 
 export interface ProductionIdentityInput {
   nodeEnv?: string | null;
@@ -33,6 +33,7 @@ export interface ProductionIdentityInput {
   apiKeyPepper?: string | null;
   extraSecrets?: Record<string, string | undefined | null>;
   requireAppRole?: string | boolean | null;
+  allowUnverifiedAssets?: string | boolean | null;
 }
 
 export interface RoleProbeRow {
@@ -87,7 +88,14 @@ function assertSecret(value: string | null | undefined, check: "jwt" | "pepper")
  * Fail closed when a serving process would bypass FORCE RLS or boot with example secrets.
  * Pure: no Postgres. Live rolsuper/rolbypassrls is `assertProductionRoleAttributes`.
  */
+function isEnabledFlag(value: string | boolean | null | undefined): boolean {
+  return value === true || value === "true";
+}
+
 export function assertProductionIdentity(input: ProductionIdentityInput): { ok: true } {
+  if (input.nodeEnv === "production" && isEnabledFlag(input.allowUnverifiedAssets)) {
+    refused("unverified_assets");
+  }
   if (!isProductionIdentityRequired(input.nodeEnv, input.requireAppRole)) {
     return { ok: true };
   }
@@ -114,6 +122,7 @@ export function assertProductionIdentityFromEnv(env: Env): { ok: true } {
     apiKeyPepper: env.OMNIVIGIL_API_KEY_PEPPER,
     extraSecrets: { evidence: env.OMNIVIGIL_EVIDENCE_HMAC_KEY },
     requireAppRole: env.OMNIVIGIL_REQUIRE_APP_ROLE,
+    allowUnverifiedAssets: env.OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS,
   });
 }
 

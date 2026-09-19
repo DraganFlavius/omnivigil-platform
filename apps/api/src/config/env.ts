@@ -46,6 +46,11 @@ export const envSchema = z.object({
   OMNIVIGIL_AI_MODEL: z.string().optional().default(""),
   OMNIVIGIL_RPC_ALLOWLIST: z.string().optional().default(""),
   OMNIVIGIL_SOURCE_REPO_ALLOWLIST: z.string().optional().default(""),
+  OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS: z
+    .enum(["true", "false"])
+    .optional()
+    .default("false")
+    .transform((value) => value === "true"),
 });
 
 export type Env = z.infer<typeof envSchema>;

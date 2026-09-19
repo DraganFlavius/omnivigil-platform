@@ -32,6 +32,19 @@ enum AssetType {
   infrastructure
 }
 
+enum OwnershipStatus {
+  unverified
+  verified
+  failed
+}
+
+enum OwnershipMethod {
+  github_admin
+  dns_txt
+  signed_message
+  demo_flag
+}
+
 enum ScanStatus {
   queued
   running
@@ -266,6 +279,11 @@ model Asset {
   config      Json
   chainId     Int?      @map("chain_id")
   address     String?   @db.VarChar(128)
+  ownershipStatus     OwnershipStatus @default(unverified) @map("ownership_status")
+  ownershipMethod     OwnershipMethod? @map("ownership_method")
+  ownershipVerifiedAt DateTime?        @map("ownership_verified_at") @db.Timestamptz(6)
+  ownershipDnsToken   String?          @map("ownership_dns_token") @db.VarChar(96)
+  ownershipRepo       String?          @map("ownership_repo") @db.VarChar(256)
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   createdBy   String?   @map("created_by") @db.Uuid

@@ -13,7 +13,7 @@ const ownerUrl = "postgresql://omnivigil:omnivigil@localhost:5433/omnivigil?sche
 const postgresUrl = "postgresql://postgres:postgres@localhost:5432/omnivigil";
 const randomSecret = () => randomBytes(32).toString("hex");
 
-function expectRefused(fn: () => unknown, check: "jwt" | "pepper" | "db_role") {
+function expectRefused(fn: () => unknown, check: "jwt" | "pepper" | "db_role" | "unverified_assets") {
   try {
     fn();
     throw new Error("expected production identity to refuse");
@@ -115,6 +115,43 @@ describe("assertProductionIdentity", () => {
         }),
       "jwt",
     );
+  });
+
+  it("production + ALLOW_UNVERIFIED_ASSETS=true → throws unverified_assets", () => {
+    expectRefused(
+      () =>
+        assertProductionIdentity({
+          nodeEnv: "production",
+          databaseUrl: appUrl,
+          jwtSecret: randomSecret(),
+          apiKeyPepper: randomSecret(),
+          allowUnverifiedAssets: true,
+        }),
+      "unverified_assets",
+    );
+    expectRefused(
+      () =>
+        assertProductionIdentity({
+          nodeEnv: "production",
+          databaseUrl: appUrl,
+          jwtSecret: randomSecret(),
+          apiKeyPepper: randomSecret(),
+          allowUnverifiedAssets: "true",
+        }),
+      "unverified_assets",
+    );
+  });
+
+  it("development + ALLOW_UNVERIFIED_ASSETS=true is allowed", () => {
+    expect(
+      assertProductionIdentity({
+        nodeEnv: "development",
+        databaseUrl: ownerUrl,
+        jwtSecret: "ci-jwt-secret-must-be-at-least-32b",
+        apiKeyPepper: "ci-pepper-secret-must-be-32bytes",
+        allowUnverifiedAssets: true,
+      }),
+    ).toEqual({ ok: true });
   });
 
   it("rejects a superuser or BYPASSRLS role probe without Postgres", () => {

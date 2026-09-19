@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import {
   AppError,
   createScanSchema,
@@ -9,8 +10,10 @@ import {
   type WorkflowTrigger,
 } from "@omnivigil/core";
 import { toScan, toWorkflowRun } from "../../common/mappers";
+import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
 import { insertQueuedScan } from "./scan-enqueue";
+import { assertAssetOwnershipForScan } from "./scan-ownership";
 
 export interface ScanPage {
   items: Scan[];
@@ -21,7 +24,10 @@ export interface ScanPage {
 
 @Injectable()
 export class ScansService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
 
   async create(principal: AuthenticatedPrincipal, input: unknown): Promise<Scan> {
     const data = createScanSchema.parse(input);
@@ -87,6 +93,7 @@ export class ScansService {
         if (!asset) {
           throw new AppError("not_found", "asset not found");
         }
+        assertAssetOwnershipForScan(asset, this.config.get("OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS") === true);
         if (opts.engine === "blockchain" && asset.type !== "contract") {
           throw new AppError("validation_error", "blockchain engine can only scan contract assets");
         }

@@ -13,3 +13,4 @@ export * from "./evm-address.js";
 export * from "./fingerprint.js";
 export * from "./rpc-allowlist.js";
 export * from "./models/index.js";
+export * from "./ownership.js";

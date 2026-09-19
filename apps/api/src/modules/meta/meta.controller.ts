@@ -16,4 +16,11 @@ export class MetaController {
   worker(@CurrentUser() user: AuthenticatedPrincipal) {
     return this.meta.worker(user);
   }
+
+  @Get("flags")
+  @Auth("asset:read")
+  @ApiOperation({ summary: "Authenticated control-plane flags for the current session." })
+  flags() {
+    return this.meta.flags();
+  }
 }

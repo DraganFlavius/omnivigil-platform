@@ -24,6 +24,10 @@ export interface WorkerMeta {
   queuedCount: number;
 }
 
+export interface MetaFlags {
+  allowUnverifiedAssets: boolean;
+}
+
 export interface Paginated<T> {
   items: T[];
   page: number;

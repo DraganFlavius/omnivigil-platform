@@ -314,6 +314,22 @@ export const updateAssetSchema = z
     message: "at least one field is required",
   });
 
+export const ownershipDnsBodySchema = z
+  .object({
+    action: z.enum(["start", "verify"]).optional(),
+  })
+  .strict();
+
+export const ownershipSigBodySchema = z
+  .object({
+    message: z.string().trim().min(1).max(2048),
+    signature: z
+      .string()
+      .trim()
+      .regex(/^0x[a-fA-F0-9]{130}$/, "must be a 65-byte 0x-prefixed ECDSA signature"),
+  })
+  .strict();
+
 const SCAN_SOURCE_EXTS = [".ts", ".tsx", ".js", ".jsx"] as const;
 const MAX_SCAN_SOURCE_FILES = 80;
 const MAX_SCAN_SOURCE_BYTES = 200_000;

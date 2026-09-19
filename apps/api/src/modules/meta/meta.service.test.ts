@@ -17,4 +17,8 @@ describe("MetaController RBAC", () => {
   it("GET /v1/meta/worker is available to any member who can read scans", () => {
     expect(Reflect.getMetadata(PERMISSION_KEY, MetaController.prototype.worker)).toBe("scan:read");
   });
+
+  it("GET /v1/meta/flags is authenticated (asset:read)", () => {
+    expect(Reflect.getMetadata(PERMISSION_KEY, MetaController.prototype.flags)).toBe("asset:read");
+  });
 });

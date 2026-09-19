@@ -1,4 +1,4 @@
-import type { AssetType, ContractVm } from "../enums.js";
+import type { AssetType, ContractVm, OwnershipMethod, OwnershipStatus } from "../enums.js";
 import type { AuditFields, SoftDeletable, TenantScoped } from "./common.js";
 
 export interface ContractAssetConfig {
@@ -63,6 +63,9 @@ interface AssetBase extends AuditFields, SoftDeletable, TenantScoped {
   description: string | null;
   chainId: number | null;
   address: string | null;
+  ownershipStatus: OwnershipStatus;
+  ownershipMethod: OwnershipMethod | null;
+  ownershipVerifiedAt: Date | null;
 }
 
 export type Asset =

@@ -1,5 +1,7 @@
 import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import type { AuthenticatedPrincipal } from "@omnivigil/core";
+import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
 import { DEFAULT_WORKER_ID, isWorkerAlive } from "./worker-heartbeat";
 
@@ -12,9 +14,20 @@ export interface WorkerStatus {
   queuedCount: number;
 }
 
+export interface MetaFlags {
+  allowUnverifiedAssets: boolean;
+}
+
 @Injectable()
 export class MetaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
+
+  flags(): MetaFlags {
+    return { allowUnverifiedAssets: this.config.get("OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS") === true };
+  }
 
   async worker(principal: AuthenticatedPrincipal): Promise<WorkerStatus> {
     const row = await this.prisma.workerHeartbeat.findUnique({

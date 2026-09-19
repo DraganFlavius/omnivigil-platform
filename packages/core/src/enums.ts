@@ -21,6 +21,12 @@ export const ASSET_TYPES = [
 ] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 
+export const OWNERSHIP_STATUSES = ["unverified", "verified", "failed"] as const;
+export type OwnershipStatus = (typeof OWNERSHIP_STATUSES)[number];
+
+export const OWNERSHIP_METHODS = ["github_admin", "dns_txt", "signed_message", "demo_flag"] as const;
+export type OwnershipMethod = (typeof OWNERSHIP_METHODS)[number];
+
 export const CONTRACT_VMS = ["evm", "solana", "sui", "aptos"] as const;
 export type ContractVm = (typeof CONTRACT_VMS)[number];
 
