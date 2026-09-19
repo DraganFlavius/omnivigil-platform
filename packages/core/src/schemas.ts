@@ -412,6 +412,16 @@ export const createScanSchema = z.object({
   sources: scanSourcesSchema.optional(),
 });
 
+/** Frozen corpus packs for local demo scans (requires OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS). */
+export const DEMO_SCAN_PACKS = ["solidity-reentrancy", "js-xss"] as const;
+export type DemoScanPack = (typeof DEMO_SCAN_PACKS)[number];
+
+export const demoScanBodySchema = z
+  .object({
+    pack: z.enum(DEMO_SCAN_PACKS),
+  })
+  .strict();
+
 export const listScansQuerySchema = z.object({
   projectId: uuidSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),

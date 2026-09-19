@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   "member_other_tenant",
   "already_member",
   "session_revoked",
+  "demo_disabled",
   "internal",
 ] as const;
 
@@ -38,6 +39,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   member_other_tenant: 409,
   already_member: 409,
   session_revoked: 401,
+  demo_disabled: 403,
   internal: 500,
 };
 

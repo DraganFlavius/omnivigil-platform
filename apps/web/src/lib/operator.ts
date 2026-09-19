@@ -23,6 +23,7 @@ export function can(role: UserRole | undefined, permission: Permission): boolean
 
 export function operatorError(err: unknown, fallback: string): string {
   if (err instanceof ApiError && err.status === 403) {
+    if (err.code === "demo_disabled") return err.message;
     if (/ownership/i.test(err.message)) return err.message;
     return "403 — you do not have permission for this action.";
   }

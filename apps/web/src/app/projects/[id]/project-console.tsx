@@ -5,9 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { OperatorNav } from "@/components/operator-nav";
 import { apiFetch } from "@/lib/api";
-import { OPERATOR_TAGLINE, operatorError } from "@/lib/operator";
+import { can, OPERATOR_TAGLINE, operatorError } from "@/lib/operator";
 import { usePrincipal } from "@/lib/use-principal";
-import type { ApiProject } from "@/lib/types";
+import type { ApiProject, MetaFlags } from "@/lib/types";
 import { AssetsTab } from "./assets-tab";
 import { AuditTab } from "./audit-tab";
 import { DestinationsTab } from "./destinations-tab";
@@ -27,6 +27,7 @@ const TABS = [
 ] as const;
 
 type Tab = (typeof TABS)[number];
+type DemoPack = "solidity-reentrancy" | "js-xss";
 
 function isTab(value: string | null): value is Tab {
   return TABS.includes(value as Tab);
@@ -39,6 +40,8 @@ export function ProjectConsole({ projectId }: { projectId: string }) {
   const tab = isTab(search.get("tab")) ? search.get("tab")! : "assets";
   const [project, setProject] = useState<ApiProject | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [allowUnverified, setAllowUnverified] = useState(false);
+  const [demoPending, setDemoPending] = useState(false);
 
   useEffect(() => {
     void apiFetch<ApiProject>(`/v1/projects/${projectId}`)
@@ -46,9 +49,33 @@ export function ProjectConsole({ projectId }: { projectId: string }) {
       .catch((err) => setError(operatorError(err, "Unable to load project.")));
   }, [projectId]);
 
+  useEffect(() => {
+    void apiFetch<MetaFlags>("/v1/meta/flags")
+      .then((flags) => setAllowUnverified(flags.allowUnverifiedAssets === true))
+      .catch(() => setAllowUnverified(false));
+  }, []);
+
   function setTab(next: Tab) {
     router.replace(`/projects/${projectId}?tab=${next}`);
   }
+
+  async function runDemoScan(pack: DemoPack) {
+    setDemoPending(true);
+    setError(null);
+    try {
+      await apiFetch(`/v1/projects/${projectId}/demo-scan`, {
+        method: "POST",
+        body: JSON.stringify({ pack }),
+      });
+      router.replace(`/projects/${projectId}?tab=scans`);
+    } catch (err) {
+      setError(operatorError(err, "Unable to start demo scan."));
+    } finally {
+      setDemoPending(false);
+    }
+  }
+
+  const showDemo = allowUnverified && can(me?.role, "scan:create");
 
   return (
     <div className="min-h-screen">
@@ -61,7 +88,30 @@ export function ProjectConsole({ projectId }: { projectId: string }) {
             </Link>
             {project ? ` / ${project.name}` : ""}
           </p>
-          <h1 className="text-xl font-semibold tracking-tight">{project?.name ?? "Project"}</h1>
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h1 className="text-xl font-semibold tracking-tight">{project?.name ?? "Project"}</h1>
+            {showDemo ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>Run demo scan</span>
+                <button
+                  type="button"
+                  className="rounded border border-border px-2 py-1 hover:text-foreground disabled:opacity-50"
+                  disabled={demoPending}
+                  onClick={() => void runDemoScan("solidity-reentrancy")}
+                >
+                  solidity-reentrancy
+                </button>
+                <button
+                  type="button"
+                  className="rounded border border-border px-2 py-1 hover:text-foreground disabled:opacity-50"
+                  disabled={demoPending}
+                  onClick={() => void runDemoScan("js-xss")}
+                >
+                  js-xss
+                </button>
+              </div>
+            ) : null}
+          </div>
           <p className="text-sm text-muted-foreground">{OPERATOR_TAGLINE}</p>
         </header>
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
