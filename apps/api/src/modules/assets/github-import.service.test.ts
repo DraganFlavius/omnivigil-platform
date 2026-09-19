@@ -65,6 +65,8 @@ describe("GithubImportService ownership", () => {
               return { id: assetId, ...data };
             },
           },
+          tenant: { findFirst: async () => ({ id: tenantId, pilotEndsAt: null, deletedAt: null }) },
+          scan: { count: async () => 0 },
         } as never),
     };
     const scans = {
@@ -94,12 +96,44 @@ describe("GithubImportService ownership", () => {
               config: { chainId: 1, address: "0x0000000000000000000000000000000000000001" },
             }),
           },
+          tenant: { findFirst: async () => ({ id: tenantId, pilotEndsAt: null, deletedAt: null }) },
+          scan: { count: async () => 0 },
         } as never),
     };
     const service = new GithubImportService(prisma as never, { enqueue: async () => ({}) } as never, {
       get: () => ALLOW,
     } as never);
     await expect(service.importDashboard(principal, projectId, assetId, {})).rejects.toBeInstanceOf(AppError);
+    expect(cloneAllowlistedRepo).not.toHaveBeenCalled();
+  });
+
+  it("429 scan_quota before clone when the pilot is over the 24h scan cap", async () => {
+    const prisma = {
+      withTenant: async (_tid: string, fn: (tx: never) => Promise<unknown>) =>
+        fn({
+          asset: {
+            findFirst: async () => ({
+              id: assetId,
+              type: "web_app",
+              deletedAt: null,
+              config: { baseUrl: "https://app.example.com", environment: "production" },
+            }),
+          },
+          tenant: { findFirst: async () => ({ id: tenantId, pilotEndsAt: new Date(), deletedAt: null }) },
+          scan: { count: async () => 20 },
+        } as never),
+    };
+    const service = new GithubImportService(prisma as never, { enqueue: async () => ({}) } as never, {
+      get: () => ALLOW,
+    } as never);
+    try {
+      await service.importDashboard(principal, projectId, assetId, {});
+      throw new Error("expected scan_quota");
+    } catch (error) {
+      expect(error).toBeInstanceOf(AppError);
+      expect((error as AppError).code).toBe("scan_quota");
+      expect((error as AppError).httpStatus).toBe(429);
+    }
     expect(cloneAllowlistedRepo).not.toHaveBeenCalled();
   });
 });

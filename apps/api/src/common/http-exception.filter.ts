@@ -21,7 +21,7 @@ export class AppExceptionFilter implements ExceptionFilter {
     const requestId = (request.id as string | undefined) ?? request.header("x-request-id");
 
     if (isAppError(exception)) {
-      if (exception.code === "rate_limited") {
+      if (exception.code === "rate_limited" || exception.code === "scan_quota") {
         const details = exception.details as { retryAfterSec?: unknown } | null;
         const retry =
           typeof details?.retryAfterSec === "number" && Number.isFinite(details.retryAfterSec)

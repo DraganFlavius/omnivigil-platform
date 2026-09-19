@@ -9,6 +9,7 @@ import {
 import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
 import { ScansService } from "../scans/scans.service";
+import { enforcePilotScanQuota } from "../tenants/pilot-quota";
 import {
   assertRepoOnAllowlist,
   cloneAllowlistedRepo,
@@ -43,16 +44,17 @@ export class GithubImportService {
     const spec = parseAllowlistedRepo(allowlist);
     const ref = body.ref ?? "main";
 
-    const asset = await this.prisma.withTenant(principal.tenantId, (tx) =>
-      tx.asset.findFirst({
+    const asset = await this.prisma.withTenant(principal.tenantId, async (tx) => {
+      await enforcePilotScanQuota(tx, principal.tenantId);
+      return tx.asset.findFirst({
         where: {
           id: assetId,
           projectId,
           tenantId: principal.tenantId,
           deletedAt: null,
         },
-      }),
-    );
+      });
+    });
     if (!asset) {
       throw new AppError("not_found", "asset not found");
     }

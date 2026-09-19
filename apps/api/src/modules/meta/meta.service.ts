@@ -1,8 +1,14 @@
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import type { AuthenticatedPrincipal } from "@omnivigil/core";
+import { AppError, type AuthenticatedPrincipal } from "@omnivigil/core";
 import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
+import {
+  isPilotTenant,
+  PILOT_SCAN_WINDOW_MS,
+  quotaSnapshot,
+  type QuotaSnapshot,
+} from "../tenants/pilot-quota";
 import { DEFAULT_WORKER_ID, isWorkerAlive } from "./worker-heartbeat";
 
 export { isWorkerAlive, WORKER_STALE_MS } from "./worker-heartbeat";
@@ -27,6 +33,31 @@ export class MetaService {
 
   flags(): MetaFlags {
     return { allowUnverifiedAssets: this.config.get("OMNIVIGIL_ALLOW_UNVERIFIED_ASSETS") === true };
+  }
+
+  async quota(principal: AuthenticatedPrincipal): Promise<QuotaSnapshot> {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id: principal.tenantId, deletedAt: null },
+      select: { pilotEndsAt: true },
+    });
+    if (!tenant) throw new AppError("not_found", "tenant not found");
+    const windowStart = new Date(Date.now() - PILOT_SCAN_WINDOW_MS);
+    const counts = await this.prisma.withTenant(principal.tenantId, async (tx) => {
+      const [scansUsed, assetsUsed] = await Promise.all([
+        tx.scan.count({
+          where: { tenantId: principal.tenantId, createdAt: { gte: windowStart } },
+        }),
+        tx.asset.count({
+          where: { tenantId: principal.tenantId, deletedAt: null },
+        }),
+      ]);
+      return { scansUsed, assetsUsed };
+    });
+    return quotaSnapshot({
+      isPilot: isPilotTenant(tenant),
+      scansUsed: counts.scansUsed,
+      assetsUsed: counts.assetsUsed,
+    });
   }
 
   async worker(principal: AuthenticatedPrincipal): Promise<WorkerStatus> {

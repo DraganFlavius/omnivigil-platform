@@ -12,6 +12,7 @@ import {
 import { toScan, toWorkflowRun } from "../../common/mappers";
 import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
+import { enforcePilotScanQuota } from "../tenants/pilot-quota";
 import { insertQueuedScan } from "./scan-enqueue";
 import { assertAssetOwnershipForScan } from "./scan-ownership";
 
@@ -75,6 +76,7 @@ export class ScansService {
     profile?: import("@omnivigil/core").ScanProfile;
   }): Promise<Scan> {
     const row = await this.prisma.withTenant(opts.tenantId, async (tx) => {
+      await enforcePilotScanQuota(tx, opts.tenantId);
       const project = await tx.project.findFirst({
         where: { id: opts.projectId, tenantId: opts.tenantId, deletedAt: null },
       });

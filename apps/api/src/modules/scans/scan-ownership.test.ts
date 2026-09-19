@@ -24,11 +24,15 @@ function prismaWithAsset(asset: Record<string, unknown>) {
         project: {
           findFirst: async () => ({ id: projectId, tenantId, deletedAt: null }),
         },
+        tenant: {
+          findFirst: async () => ({ id: tenantId, pilotEndsAt: null, deletedAt: null }),
+        },
         asset: {
           findFirst: async () => asset,
           update: async () => asset,
         },
         scan: {
+          count: async () => 0,
           create: async () => {
             throw new Error("scan must not be created for unverified assets");
           },

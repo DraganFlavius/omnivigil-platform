@@ -10,6 +10,8 @@ export const ERROR_CODES = [
   "unprocessable",
   "tenant_mismatch",
   "rate_limited",
+  "scan_quota",
+  "asset_quota",
   "internal",
 ] as const;
 
@@ -24,6 +26,8 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   unprocessable: 422,
   tenant_mismatch: 403,
   rate_limited: 429,
+  scan_quota: 429,
+  asset_quota: 409,
   internal: 500,
 };
 

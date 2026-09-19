@@ -16,6 +16,7 @@ import { toAsset } from "../../common/mappers";
 import { isUniqueViolation } from "../../common/http";
 import type { Env } from "../../config/env";
 import { PrismaService } from "../../prisma/prisma.service";
+import { enforcePilotAssetQuota } from "../tenants/pilot-quota";
 import { addressesMatch, recoverEoaAddress } from "./eoa-recover";
 import {
   createDnsTxtResolver,
@@ -41,14 +42,6 @@ export class AssetsService {
     input: unknown,
   ): Promise<Asset> {
     const data = createAssetSchema.parse(input);
-    const project = await this.prisma.withTenant(principal.tenantId, (tx) =>
-      tx.project.findFirst({
-        where: { id: projectId, tenantId: principal.tenantId, deletedAt: null },
-      }),
-    );
-    if (!project) {
-      throw new AppError("not_found", "project not found");
-    }
     const chainId = data.type === "contract" ? data.config.chainId : null;
     const address =
       data.type === "contract"
@@ -57,8 +50,15 @@ export class AssetsService {
           : checksumAddress(data.config.address)
         : null;
     try {
-      const row = await this.prisma.withTenant(principal.tenantId, (tx) =>
-        tx.asset.create({
+      const row = await this.prisma.withTenant(principal.tenantId, async (tx) => {
+        await enforcePilotAssetQuota(tx, principal.tenantId);
+        const project = await tx.project.findFirst({
+          where: { id: projectId, tenantId: principal.tenantId, deletedAt: null },
+        });
+        if (!project) {
+          throw new AppError("not_found", "project not found");
+        }
+        return tx.asset.create({
           data: {
             tenantId: principal.tenantId,
             projectId,
@@ -71,8 +71,8 @@ export class AssetsService {
             createdBy: principal.userId,
             updatedBy: principal.userId,
           },
-        }),
-      );
+        });
+      });
       return toAsset(row);
     } catch (error) {
       if (isUniqueViolation(error)) {

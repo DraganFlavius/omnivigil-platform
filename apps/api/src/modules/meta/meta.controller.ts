@@ -23,4 +23,11 @@ export class MetaController {
   flags() {
     return this.meta.flags();
   }
+
+  @Get("quota")
+  @Auth("scan:read")
+  @ApiOperation({ summary: "Pilot scan and asset quota usage for the current tenant." })
+  quota(@CurrentUser() user: AuthenticatedPrincipal) {
+    return this.meta.quota(user);
+  }
 }

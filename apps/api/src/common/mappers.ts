@@ -38,6 +38,7 @@ export function toTenant(row: TenantRow): Tenant {
     status: row.status,
     retentionDays: row.retentionDays,
     ssoConfig: (row.ssoConfig as Tenant["ssoConfig"]) ?? null,
+    pilotEndsAt: row.pilotEndsAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     createdBy: row.createdBy,
