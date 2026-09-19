@@ -22,6 +22,7 @@ import { APP_INTERCEPTOR } from "@nestjs/core";
 import { RateLimiter } from "@omnivigil/platform";
 import { EvidencePacksModule } from "./modules/evidence/evidence-packs.module";
 import { IngestModule } from "./modules/ingest/ingest.module";
+import { MembersModule } from "./modules/members/members.module";
 import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
 
 @Module({
@@ -62,6 +63,7 @@ import { RateLimitInterceptor } from "./common/rate-limit.interceptor";
     PrismaModule,
     AuthModule,
     TenantsModule,
+    MembersModule,
     ProjectsModule,
     AssetsModule,
     ScansModule,

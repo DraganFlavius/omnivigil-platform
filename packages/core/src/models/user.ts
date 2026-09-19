@@ -1,4 +1,4 @@
-import type { UserRole } from "../enums.js";
+import type { UserRole, UserStatus } from "../enums.js";
 import type { AuditFields, SoftDeletable, TenantScoped } from "./common.js";
 
 export interface User extends AuditFields, SoftDeletable, TenantScoped {
@@ -6,6 +6,7 @@ export interface User extends AuditFields, SoftDeletable, TenantScoped {
   email: string;
   name: string;
   role: UserRole;
+  status: UserStatus;
   /** Password hash is persistence-only and must never appear in API responses. */
   passwordHash?: never;
 }

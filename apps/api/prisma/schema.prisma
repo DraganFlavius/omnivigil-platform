@@ -14,6 +14,11 @@ enum UserRole {
   viewer
 }
 
+enum UserStatus {
+  active
+  invited
+}
+
 enum TenantStatus {
   active
   suspended
@@ -181,17 +186,20 @@ model Tenant {
 }
 
 model User {
-  id           String    @id @default(uuid()) @db.Uuid
-  tenantId     String    @map("tenant_id") @db.Uuid
-  email        String    @db.VarChar(320)
-  passwordHash String    @map("password_hash")
-  name         String    @db.VarChar(120)
-  role         UserRole
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  createdBy    String?   @map("created_by") @db.Uuid
-  updatedBy    String?   @map("updated_by") @db.Uuid
-  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+  id              String     @id @default(uuid()) @db.Uuid
+  tenantId        String     @map("tenant_id") @db.Uuid
+  email           String     @db.VarChar(320)
+  passwordHash    String     @map("password_hash")
+  name            String     @db.VarChar(120)
+  role            UserRole
+  status          UserStatus @default(active)
+  inviteTokenHash String?    @unique @map("invite_token_hash")
+  inviteExpiresAt DateTime?  @map("invite_expires_at") @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdBy       String?    @map("created_by") @db.Uuid
+  updatedBy       String?    @map("updated_by") @db.Uuid
+  deletedAt       DateTime?  @map("deleted_at") @db.Timestamptz(6)
 
   tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   memberships  TenantMembership[]
@@ -202,6 +210,7 @@ model User {
   @@index([email])
   @@index([tenantId])
   @@index([tenantId, role])
+  @@index([status])
   @@map("users")
 }
 

@@ -1,6 +1,14 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res } from "@nestjs/common";
 import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { createApiKeySchema, createTenantSchema, loginSchema, oidcLoginSchema, switchTenantSchema, type AuthenticatedPrincipal } from "@omnivigil/core";
+import {
+  acceptInviteSchema,
+  createApiKeySchema,
+  createTenantSchema,
+  loginSchema,
+  oidcLoginSchema,
+  switchTenantSchema,
+  type AuthenticatedPrincipal,
+} from "@omnivigil/core";
 import type { Request, Response } from "express";
 import { Auth } from "../../common/auth.decorator";
 import { CurrentUser } from "../../common/current-user.decorator";
@@ -36,6 +44,17 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     return this.withSessionCookies(res, await this.auth.login(body));
+  }
+
+  @Post("invite/accept")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Accept a one-time invite token and issue a session cookie." })
+  @ApiOkResponse({ description: "Invite accepted; JWT issued." })
+  async acceptInvite(
+    @Body(new ZodPipe(acceptInviteSchema)) body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return this.withSessionCookies(res, await this.auth.acceptInvite(body));
   }
 
   @Get("oidc/start")

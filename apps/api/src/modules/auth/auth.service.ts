@@ -4,6 +4,7 @@ import { JwtService } from "@nestjs/jwt";
 import {
   API_KEY_PREFIX,
   AppError,
+  acceptInviteSchema,
   createApiKeySchema,
   createTenantSchema,
   loginSchema,
@@ -92,6 +93,7 @@ export class AuthService {
             email: data.ownerEmail.toLowerCase(),
             name: data.ownerName,
             role: "owner",
+            status: "active",
             passwordHash,
             createdBy: null,
           },
@@ -125,6 +127,9 @@ export class AuthService {
     if (!user || !(await verifyPassword(data.password, user.passwordHash))) {
       throw new AppError("unauthorized", "invalid credentials");
     }
+    if (user.status === "invited") {
+      throw new AppError("unauthorized", "invite not accepted");
+    }
     const issued = await this.issueSessionForExistingUser(user);
     await this.prisma.withTenant(user.tenantId, (tx) =>
       tx.auditEvent.create({
@@ -153,6 +158,9 @@ export class AuthService {
     );
     if (!user) {
       throw new AppError("forbidden", "oidc_user_not_provisioned");
+    }
+    if (user.status === "invited") {
+      throw new AppError("forbidden", "invite not accepted");
     }
     const issued = await this.issueSessionForExistingUser(user);
     await this.prisma.withTenant(user.tenantId, (tx) =>
@@ -406,6 +414,50 @@ export class AuthService {
     );
   }
 
+  async acceptInvite(input: unknown): Promise<AuthTokenResponse> {
+    const data = acceptInviteSchema.parse(input);
+    const pepper = this.config.get("OMNIVIGIL_API_KEY_PEPPER", { infer: true });
+    const inviteTokenHash = hashApiKey(data.token, pepper);
+    const user = await this.prisma.withIdentityLookup((tx) =>
+      tx.user.findFirst({
+        where: { inviteTokenHash, deletedAt: null, status: "invited" },
+      }),
+    );
+    if (!user) {
+      throw new AppError("unauthorized", "invalid or expired invite");
+    }
+    if (user.inviteExpiresAt && user.inviteExpiresAt.getTime() < Date.now()) {
+      throw new AppError("unauthorized", "invalid or expired invite");
+    }
+    const passwordHash = await hashPassword(data.password);
+    const updated = await this.prisma.withTenant(user.tenantId, async (tx) => {
+      const row = await tx.user.update({
+        where: { id: user.id },
+        data: {
+          name: data.name,
+          passwordHash,
+          status: "active",
+          inviteTokenHash: null,
+          inviteExpiresAt: null,
+          updatedBy: user.id,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          tenantId: user.tenantId,
+          actorUserId: user.id,
+          action: "member.accepted",
+          entityType: "user",
+          entityId: user.id,
+          metadata: { email: user.email },
+        },
+      });
+      return row;
+    });
+    const issued = await this.issueSessionForExistingUser(updated);
+    return issued;
+  }
+
   private async authenticateJwt(token: string): Promise<AuthenticatedPrincipal> {
     try {
       const raw = await this.jwt.verifyAsync<Record<string, unknown>>(token, {
@@ -421,6 +473,9 @@ export class AuthService {
       );
       if (!user) {
         throw new AppError("unauthorized", "invalid token");
+      }
+      if (user.status === "invited") {
+        throw new AppError("unauthorized", "invite not accepted");
       }
       const membership = await this.prisma.withTenant(claims.tid, (tx) =>
         tx.tenantMembership.findUnique({

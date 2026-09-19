@@ -24,6 +24,11 @@ export function OperatorNav({ email, role }: { email?: string; role?: string }) 
           <Link href="/projects" className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>
             Projects
           </Link>
+          {role === "owner" || role === "admin" ? (
+            <Link href="/settings/members" className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>
+              Members
+            </Link>
+          ) : null}
           {email ? (
             <span className="hidden sm:inline">
               {email}

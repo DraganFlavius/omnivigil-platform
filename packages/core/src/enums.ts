@@ -6,6 +6,13 @@
 export const USER_ROLES = ["owner", "admin", "analyst", "viewer"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+export const USER_STATUSES = ["active", "invited"] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
+/** Roles an owner|admin may assign via invite (never owner). */
+export const INVITE_ROLES = ["analyst", "viewer"] as const;
+export type InviteRole = (typeof INVITE_ROLES)[number];
+
 export const TENANT_STATUSES = ["active", "suspended"] as const;
 export type TenantStatus = (typeof TENANT_STATUSES)[number];
 
@@ -143,6 +150,9 @@ export const AUDIT_ACTIONS = [
   "ingest_key.create",
   "ingest_key.revoke",
   "ingest.findings",
+  "member.invited",
+  "member.accepted",
+  "member.removed",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

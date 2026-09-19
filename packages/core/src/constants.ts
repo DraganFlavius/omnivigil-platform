@@ -9,6 +9,11 @@ export const API_KEY_PREFIX = "ovig_live_";
 /** Public ingest-key id prefix. HMAC secret is `ovk_` + random; header sends the prefix only. */
 export const INGEST_KEY_PREFIX = "ovk_";
 
+/** One-time invite token prefix. Raw value returned once; only HMAC hash is stored. */
+export const INVITE_TOKEN_PREFIX = "ovinv_";
+
+export const INVITE_ACCEPT_PATH = "/invite/accept";
+
 export const DEFAULT_PAGE_SIZE = 25;
 export const MAX_PAGE_SIZE = 100;
 

@@ -16,6 +16,7 @@ import {
   SCAN_STATUSES,
   SEVERITIES,
   SSO_PROVIDERS,
+  INVITE_ROLES,
   TENANT_STATUSES,
   USER_ROLES,
   WATCH_CADENCES,
@@ -223,6 +224,17 @@ export const updateTenantStatusSchema = z
 export const loginSchema = z.object({
   email: z.string().email().max(320).transform((value) => value.toLowerCase()),
   password: z.string().min(1).max(128),
+});
+
+export const inviteMemberSchema = z.object({
+  email: z.string().email().max(320).transform((value) => value.toLowerCase()),
+  role: z.enum(INVITE_ROLES),
+});
+
+export const acceptInviteSchema = z.object({
+  token: z.string().trim().min(16).max(200),
+  name: z.string().trim().min(1).max(120),
+  password: z.string().min(12).max(128),
 });
 
 export const createApiKeySchema = z.object({
