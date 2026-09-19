@@ -5,7 +5,6 @@ import {
   Injectable,
   UnauthorizedException,
 } from "@nestjs/common";
-import { JwtService } from "@nestjs/jwt";
 import type { AuthenticatedPrincipal } from "@omnivigil/core";
 import type { Request, Response } from "express";
 import { AuthService } from "../modules/auth/auth.service";
@@ -30,10 +29,7 @@ type AuthedRequest = Request & {
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(
-    private readonly auth: AuthService,
-    private readonly jwt: JwtService,
-  ) {}
+  constructor(private readonly auth: AuthService) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const http = context.switchToHttp();
@@ -80,7 +76,7 @@ export class AuthGuard implements CanActivate {
     apiKeyHeader: string | undefined,
   ): Promise<void> {
     if (apiKeyHeader || request.user?.authMethod !== "jwt") return;
-    const claims = this.jwt.decode(token) as { iat?: number; exp?: number } | null;
+    const claims = await this.auth.verifiedSessionTiming(token);
     if (!claims || !sessionNeedsRenewal(claims.iat, claims.exp)) return;
     if (!request.user) return;
     const renewed = await this.auth.renewSession(request.user);

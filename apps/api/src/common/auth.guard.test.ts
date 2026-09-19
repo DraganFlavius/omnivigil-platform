@@ -34,9 +34,9 @@ describe("AuthGuard CSRF", () => {
     renewSession: async () => {
       throw new Error("renew should not run without half-TTL");
     },
+    verifiedSessionTiming: async () => null,
   };
-  const jwt = { decode: () => null };
-  const guard = new AuthGuard(auth as never, jwt as never);
+  const guard = new AuthGuard(auth as never);
 
   it("returns 403 for cookie-auth mutations without X-Omnivigil-CSRF", async () => {
     try {
@@ -82,6 +82,7 @@ describe("AuthGuard sliding session", () => {
     const cookies: Array<{ name: string; value: string; opts: Record<string, unknown> }> = [];
     const auth = {
       authenticate: async () => principal,
+      verifiedSessionTiming: async () => ({ iat, exp }),
       renewSession: async () => ({
         accessToken: "renewed-jwt",
         tokenType: "Bearer" as const,
@@ -90,8 +91,7 @@ describe("AuthGuard sliding session", () => {
         user: {} as never,
       }),
     };
-    const jwt = { decode: () => ({ iat, exp }) };
-    const guard = new AuthGuard(auth as never, jwt as never);
+    const guard = new AuthGuard(auth as never);
     const ctx = {
       switchToHttp: () => ({
         getRequest: () => ({
@@ -119,6 +119,7 @@ describe("AuthGuard sliding session", () => {
     let renewed = false;
     const auth = {
       authenticate: async () => principal,
+      verifiedSessionTiming: async () => ({ iat: now - 100, exp: now + 28_700 }),
       renewSession: async () => {
         renewed = true;
         return {
@@ -130,8 +131,7 @@ describe("AuthGuard sliding session", () => {
         };
       },
     };
-    const jwt = { decode: () => ({ iat: now - 100, exp: now + 28_700 }) };
-    const guard = new AuthGuard(auth as never, jwt as never);
+    const guard = new AuthGuard(auth as never);
     const cookies: unknown[] = [];
     await expect(
       guard.canActivate({

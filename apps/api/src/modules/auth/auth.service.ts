@@ -529,4 +529,24 @@ export class AuthService {
     }
     return this.issueToken(tenant, user, principal.role);
   }
+
+  /**
+   * Verified iat/exp for sliding renewal. Same signature + alg whitelist as authenticateJwt.
+   * Never jwt.decode / alg=none.
+   */
+  async verifiedSessionTiming(token: string): Promise<{ iat?: number; exp?: number } | null> {
+    try {
+      const raw = await this.jwt.verifyAsync<Record<string, unknown>>(token, {
+        algorithms: ["HS256"],
+        issuer: this.config.get("OMNIVIGIL_JWT_ISSUER", { infer: true }),
+        audience: this.config.get("OMNIVIGIL_JWT_AUDIENCE", { infer: true }),
+      });
+      return {
+        iat: typeof raw.iat === "number" ? raw.iat : undefined,
+        exp: typeof raw.exp === "number" ? raw.exp : undefined,
+      };
+    } catch {
+      return null;
+    }
+  }
 }
