@@ -60,6 +60,56 @@
       "file": "js/proc-literal.ts",
       "expect": [],
       "forbid": ["xss-dom", "secrets-hardcoded", "command-injection"]
+    },
+    {
+      "file": "public/dom-write.ts",
+      "expect": [
+        {
+          "detectorId": "xss-dom",
+          "fingerprint": "e93384e38b4088f39a1218eaf7cceed6e3e218173f82f5319bc75cc2d107ab6e"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "public/react-html.tsx",
+      "expect": [
+        {
+          "detectorId": "xss-dom",
+          "fingerprint": "b13d51d5407d459ea5eff10a3505a41abfa4607a6d4bbce8072248ac2b6e2f03"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "public/cloud-key.ts",
+      "expect": [
+        {
+          "detectorId": "secrets-hardcoded",
+          "fingerprint": "300868ecbe6c47a888d36612c8800fdb7af028e2de98d7abfca9de2fda05380e"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "public/shell-exec.ts",
+      "expect": [
+        {
+          "detectorId": "command-injection",
+          "fingerprint": "0e697065a7c68f4f62aa9f613a3f3b65f7c575691b9f5d0dec31c77ab5a28945"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "public/eval-ident.ts",
+      "expect": [
+        {
+          "detectorId": "eval-code-injection",
+          "fingerprint": "4175dc95676f49d25fcf401f45881d3da5c263a48f32094534db4d6a70251d33"
+        }
+      ],
+      "forbid": []
     }
   ]
 }

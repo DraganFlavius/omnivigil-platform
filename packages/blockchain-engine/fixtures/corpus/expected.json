@@ -196,6 +196,56 @@
       "file": "defi/view-spot-price.sol",
       "expect": [],
       "forbid": ["oracle-manipulation", "donation-attack"]
+    },
+    {
+      "file": "public/ether-pot-cei.sol",
+      "expect": [
+        {
+          "detectorId": "reentrancy-cei",
+          "fingerprint": "0de98df80214dd4bb366cd883216cd1510028b652fcafc244d0589177e6d039e"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "public/ledger-child-cei.sol",
+      "expect": [
+        {
+          "detectorId": "reentrancy-cei",
+          "fingerprint": "7ee8cfc938c165a99b85d8bf694c640ed70690c477e4fb7eaf64d5b69e361df3"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "public/open-treasury.sol",
+      "expect": [
+        {
+          "detectorId": "access-control-missing",
+          "fingerprint": "2d369ff82e45dcf9a57285ddb1c20ceba165dfbfb377351c6cd1bce5579b418f"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "public/origin-gate.sol",
+      "expect": [
+        {
+          "detectorId": "tx-origin-auth",
+          "fingerprint": "8932f5da294b9553b09c4cb2cdc6db5f2868f0ec3db58e6f2cb726c9dda38852"
+        }
+      ],
+      "forbid": []
+    },
+    {
+      "file": "public/pair-priced-loan.sol",
+      "expect": [
+        {
+          "detectorId": "oracle-manipulation",
+          "fingerprint": "5057fc31c7395ca70e52d553810f9055c1c18c055f70af378c3174ded9d49bf1"
+        }
+      ],
+      "forbid": []
     }
   ]
 }

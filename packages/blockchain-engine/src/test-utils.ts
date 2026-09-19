@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "fixtures");
 const dir = join(root, "contracts");
 
-export type CorpusFamily = "reentrancy" | "access" | "defi";
+export type CorpusFamily = "reentrancy" | "access" | "defi" | "public";
 
 export function loadFixture(name: string): string {
   return readFileSync(join(dir, name), "utf8");
@@ -51,7 +51,7 @@ export function astFixtureFiles(fixture: { sources: Record<string, { content?: s
 
 function loadSourceBeside(path: string): string {
   const base = path.split(/[/\\]/).pop() ?? path;
-  for (const family of ["reentrancy", "access", "defi"] as const) {
+  for (const family of ["reentrancy", "access", "defi", "public"] as const) {
     try {
       return loadCorpusSource(base, family);
     } catch {

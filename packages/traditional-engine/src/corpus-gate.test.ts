@@ -58,10 +58,23 @@ describe("traditional corpus recall gate", () => {
     expect(expected.version).toBe(1);
   });
 
+  it("public-shape fixtures stay required goldens", () => {
+    const listed = expected.cases.map((c) => c.file);
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        "public/dom-write.ts",
+        "public/react-html.tsx",
+        "public/cloud-key.ts",
+        "public/shell-exec.ts",
+        "public/eval-ident.ts",
+      ]),
+    );
+  });
+
   for (const gateCase of expected.cases) {
     it(`holds ${gateCase.file}`, async () => {
       const base = gateCase.file.split("/").pop() ?? gateCase.file;
-      const result = await scanTraditionalSources([{ path: base, content: loadJsCorpus(base) }]);
+      const result = await scanTraditionalSources([{ path: base, content: loadJsCorpus(gateCase.file) }]);
       for (const row of gateCase.expect) {
         const hits = result.findings.filter((f) => f.detectorId === row.detectorId);
         expect(hits.length, `missing ${row.detectorId} on ${gateCase.file}`).toBeGreaterThan(0);

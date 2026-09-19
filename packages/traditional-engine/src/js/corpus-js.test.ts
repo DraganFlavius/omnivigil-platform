@@ -11,6 +11,11 @@ const XSS_INNERHTML_FP = "c4ca557ac27b502f4f140a40a91763f722827760829bf34b396a9a
 const XSS_DNG_FP = "4e66a61e5e1c0b74fdaccc61b2dfc178463eed40319517ff01a93e705fbee94f";
 const SECRET_LITERAL_FP = "75b8c9408a15b0789736e6ef1a871582e78ffe7a50a73b8a1075ec9e9f93177e";
 const PROC_EXEC_FP = "b7412fcb846141683d1be0aa824e4fb21f03bb2a56ff471e3d57b42d49fd6dc7";
+const DOM_WRITE_FP = "e93384e38b4088f39a1218eaf7cceed6e3e218173f82f5319bc75cc2d107ab6e";
+const REACT_HTML_FP = "b13d51d5407d459ea5eff10a3505a41abfa4607a6d4bbce8072248ac2b6e2f03";
+const CLOUD_KEY_FP = "300868ecbe6c47a888d36612c8800fdb7af028e2de98d7abfca9de2fda05380e";
+const SHELL_EXEC_FP = "0e697065a7c68f4f62aa9f613a3f3b65f7c575691b9f5d0dec31c77ab5a28945";
+const EVAL_IDENT_FP = "4175dc95676f49d25fcf401f45881d3da5c263a48f32094534db4d6a70251d33";
 
 const CORPUS_IDS = new Set(["xss-dom", "secrets-hardcoded", "command-injection"]);
 
@@ -108,5 +113,40 @@ describe("js corpus (TypeScript compiler API IR)", () => {
       );
       expect(extra).toEqual([]);
     }
+  });
+
+  it("9 public/dom-write.ts emits xss-dom with locked fingerprint", async () => {
+    const result = await scanCorpus("dom-write.ts");
+    const hits = result.findings.filter((f) => f.detectorId === "xss-dom");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(fingerprintOf(hits[0]!)).toBe(DOM_WRITE_FP);
+  });
+
+  it("10 public/react-html.tsx emits xss-dom with locked fingerprint", async () => {
+    const result = await scanCorpus("react-html.tsx");
+    const hits = result.findings.filter((f) => f.detectorId === "xss-dom");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(fingerprintOf(hits[0]!)).toBe(REACT_HTML_FP);
+  });
+
+  it("11 public/cloud-key.ts emits secrets-hardcoded with locked fingerprint", async () => {
+    const result = await scanCorpus("cloud-key.ts");
+    const hits = result.findings.filter((f) => f.detectorId === "secrets-hardcoded");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.map((f) => fingerprintOf(f))).toContain(CLOUD_KEY_FP);
+  });
+
+  it("12 public/shell-exec.ts emits command-injection with locked fingerprint", async () => {
+    const result = await scanCorpus("shell-exec.ts");
+    const hits = result.findings.filter((f) => f.detectorId === "command-injection");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(fingerprintOf(hits[0]!)).toBe(SHELL_EXEC_FP);
+  });
+
+  it("13 public/eval-ident.ts emits eval-code-injection with locked fingerprint", async () => {
+    const result = await scanCorpus("eval-ident.ts");
+    const hits = result.findings.filter((f) => f.detectorId === "eval-code-injection");
+    expect(hits.length).toBeGreaterThan(0);
+    expect(fingerprintOf(hits[0]!)).toBe(EVAL_IDENT_FP);
   });
 });

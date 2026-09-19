@@ -9,5 +9,16 @@ export function loadFixture(name: string): string {
 }
 
 export function loadJsCorpus(name: string): string {
-  return readFileSync(join(dir, "corpus", "js", name), "utf8");
+  const rel = name.replace(/\\/g, "/");
+  if (rel.includes("/")) {
+    return readFileSync(join(dir, "corpus", rel), "utf8");
+  }
+  for (const family of ["js", "public"] as const) {
+    try {
+      return readFileSync(join(dir, "corpus", family, rel), "utf8");
+    } catch {
+      /* try next family */
+    }
+  }
+  throw new Error(`missing js corpus fixture: ${name}`);
 }

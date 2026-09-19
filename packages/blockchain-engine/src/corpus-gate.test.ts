@@ -91,6 +91,19 @@ describe("blockchain corpus recall gate", () => {
     expect(expected.version).toBe(1);
   });
 
+  it("public-shape fixtures stay required goldens", () => {
+    const listed = expected.cases.map((c) => c.file);
+    expect(listed).toEqual(
+      expect.arrayContaining([
+        "public/ether-pot-cei.sol",
+        "public/ledger-child-cei.sol",
+        "public/open-treasury.sol",
+        "public/origin-gate.sol",
+        "public/pair-priced-loan.sol",
+      ]),
+    );
+  });
+
   for (const gateCase of expected.cases) {
     it(`holds ${gateCase.file}`, () => {
       const { parsed, findings } = parseCase(gateCase.file);
