@@ -16,6 +16,7 @@ export { isWorkerAlive, WORKER_STALE_MS } from "./worker-heartbeat";
 export interface WorkerStatus {
   alive: boolean;
   lastHeartbeatAt: string | null;
+  gcLastAt?: string | null;
   inFlight: number;
   queuedCount: number;
 }
@@ -65,6 +66,7 @@ export class MetaService {
       where: { id: DEFAULT_WORKER_ID },
     });
     const lastHeartbeatAt = row?.heartbeatAt ?? null;
+    const gcLastAt = row?.gcLastAt ?? null;
     const counts = await this.prisma.withTenant(principal.tenantId, async (tx) => {
       const where = { tenantId: principal.tenantId };
       const [inFlight, queuedCount] = await Promise.all([
@@ -76,6 +78,7 @@ export class MetaService {
     return {
       alive: isWorkerAlive(lastHeartbeatAt),
       lastHeartbeatAt: lastHeartbeatAt ? lastHeartbeatAt.toISOString() : null,
+      gcLastAt: gcLastAt ? gcLastAt.toISOString() : null,
       inFlight: counts.inFlight,
       queuedCount: counts.queuedCount,
     };

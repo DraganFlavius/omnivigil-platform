@@ -42,6 +42,8 @@ export const envSchema = z.object({
     .transform((value) => value === "true"),
   OMNIVIGIL_WORKER_POLL_MS: z.coerce.number().int().min(50).max(60_000).optional().default(2000),
   OMNIVIGIL_WATCH_TICK_MS: z.coerce.number().int().min(1_000).max(300_000).optional().default(30_000),
+  /** Worker TTL GC interval for session_revocations + ingest_replays. Default 60s. */
+  OMNIVIGIL_GC_MS: z.coerce.number().int().min(1_000).max(3_600_000).optional().default(60_000),
   OMNIVIGIL_REQUIRE_APP_ROLE: z.enum(["true", "false"]).optional().default("false"),
   OMNIVIGIL_OIDC_ISSUER: z.string().optional().default(""),
   OMNIVIGIL_OIDC_CLIENT_ID: z.string().optional().default(""),

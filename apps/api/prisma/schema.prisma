@@ -672,7 +672,7 @@ model TenantDestination {
 }
 
 /// Revoked JWT session ids (jti). Lookup is by primary key only — no table scan.
-/// A later retention job should DELETE WHERE expires_at < now(); not built in this prompt.
+/// Worker GC (OMNIVIGIL_GC_MS) DELETE WHERE expires_at < now() LIMIT 1000.
 model SessionRevocation {
   jti       String   @id @db.Uuid
   userId    String   @map("user_id") @db.Uuid
@@ -729,7 +729,7 @@ model IngestKey {
 }
 
 /// HMAC ingest replay window (Prompt 20 TTL = 10 minutes). Shared across API replicas.
-/// Later job: DELETE WHERE created_at < now() - interval '10 minutes' (also pruned on claim).
+/// Worker GC deletes WHERE created_at < now() - 10 minutes (LIMIT 1000); claim also prunes.
 model IngestReplay {
   keyId     String   @map("key_id") @db.Uuid
   ts        BigInt
@@ -743,9 +743,10 @@ model IngestReplay {
 
 /// Process-global worker liveness. One row (id=default) is enough; not tenant-scoped.
 model WorkerHeartbeat {
-  id          String   @id @default("default") @db.VarChar(64)
-  heartbeatAt DateTime @map("heartbeat_at") @db.Timestamptz(6)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id          String    @id @default("default") @db.VarChar(64)
+  heartbeatAt DateTime  @map("heartbeat_at") @db.Timestamptz(6)
+  gcLastAt    DateTime? @map("gc_last_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("worker_heartbeats")
 }

@@ -24,6 +24,7 @@ describe("environment validation", () => {
     expect(parsed.OMNIVIGIL_SANDBOX_RUNTIME).toBe("process");
     expect(parsed.OMNIVIGIL_SCAN_DEFER).toBe(false);
     expect(parsed.OMNIVIGIL_WORKER_POLL_MS).toBe(2000);
+    expect(parsed.OMNIVIGIL_GC_MS).toBe(60_000);
     expect(parsed.OMNIVIGIL_WATCH_TICK_MS).toBe(30_000);
     expect(parsed.OMNIVIGIL_REQUIRE_APP_ROLE).toBe("false");
     expect(parsed.OMNIVIGIL_OIDC_ISSUER).toBe("");

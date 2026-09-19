@@ -1,7 +1,7 @@
 /**
  * Postgres-backed HMAC ingest replay window (10 minutes).
- * Shared across API replicas. Later job may DELETE WHERE created_at < now() - interval '10 minutes';
- * (also pruned cheaply at the start of each claim).
+ * Shared across API replicas. Worker GC deletes expired rows (LIMIT 1000);
+ * claim also prunes cheaply at the start of each insert.
  */
 import { Prisma } from "@prisma/client";
 import { isUniqueViolation } from "../../common/http";
