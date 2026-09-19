@@ -180,6 +180,7 @@ model Tenant {
   destinations   TenantDestination[]
   watches        Watch[]
   ingestKeys     IngestKey[]
+  sessionRevocations SessionRevocation[]
 
   @@index([deletedAt])
   @@map("tenants")
@@ -668,6 +669,22 @@ model TenantDestination {
 
   @@index([tenantId])
   @@map("tenant_destinations")
+}
+
+/// Revoked JWT session ids (jti). Lookup is by primary key only — no table scan.
+/// A later retention job should DELETE WHERE expires_at < now(); not built in this prompt.
+model SessionRevocation {
+  jti       String   @id @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  revokedAt DateTime @default(now()) @map("revoked_at") @db.Timestamptz(6)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([expiresAt])
+  @@index([tenantId])
+  @@map("session_revocations")
 }
 
 model Watch {

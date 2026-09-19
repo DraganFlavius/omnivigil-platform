@@ -22,7 +22,7 @@ import type { Tenant as TenantRow, User as UserRow } from "@prisma/client";
 import type { Env } from "../../config/env";
 import { generateApiKey, hashApiKey, hashPassword, looksLikeApiKey, verifyPassword } from "../../common/crypto";
 import { parseAccessTokenPayload, principalMatchesToken } from "../../common/access-token";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { isUniqueViolation } from "../../common/http";
 import { toPrincipal, toTenant, toUser } from "../../common/mappers";
 import { PrismaService } from "../../prisma/prisma.service";
@@ -33,6 +33,7 @@ interface JwtPayload {
   sub: string;
   tid: string;
   tenant_id: string;
+  jti: string;
   role: AuthenticatedPrincipal["role"];
   email: string;
   name: string;
@@ -396,10 +397,16 @@ export class AuthService {
         },
       }),
     );
+    if (principal.jti) {
+      await this.revokeJti(principal.jti, principal.userId, principal.tenantId);
+    }
     return this.issueToken(membership.tenant, membership.user, membership.role);
   }
 
   async logout(principal: AuthenticatedPrincipal): Promise<void> {
+    if (principal.authMethod === "jwt" && principal.jti) {
+      await this.revokeJti(principal.jti, principal.userId, principal.tenantId);
+    }
     await this.prisma.withTenant(principal.tenantId, (tx) =>
       tx.auditEvent.create({
         data: {
@@ -408,7 +415,7 @@ export class AuthService {
           action: "auth.logout",
           entityType: "user",
           entityId: principal.userId,
-          metadata: { authMethod: principal.authMethod },
+          metadata: { authMethod: principal.authMethod, jti: principal.jti ?? null },
         },
       }),
     );
@@ -466,6 +473,12 @@ export class AuthService {
         audience: this.config.get("OMNIVIGIL_JWT_AUDIENCE", { infer: true }),
       });
       const claims = parseAccessTokenPayload(raw);
+      const revoked = await this.prisma.withTenant(claims.tid, (tx) =>
+        tx.sessionRevocation.findUnique({ where: { jti: claims.jti } }),
+      );
+      if (revoked) {
+        throw new AppError("session_revoked", "session_revoked");
+      }
       const user = await this.prisma.withTenant(claims.tid, (tx) =>
         tx.user.findFirst({
           where: { id: claims.sub, deletedAt: null },
@@ -489,10 +502,13 @@ export class AuthService {
         where: { id: membership.tenantId, deletedAt: null },
       });
       assertTenantAccessible(tenant);
-      const principal = toPrincipal(
-        { ...user, tenantId: membership.tenantId, role: membership.role },
-        "jwt",
-      );
+      const principal = {
+        ...toPrincipal(
+          { ...user, tenantId: membership.tenantId, role: membership.role },
+          "jwt",
+        ),
+        jti: claims.jti,
+      };
       if (!principalMatchesToken(claims, principal)) {
         throw new AppError("unauthorized", "token principal mismatch");
       }
@@ -548,10 +564,12 @@ export class AuthService {
     role: UserRole = user.role,
   ): Promise<AuthTokenResponse> {
     const expiresIn = this.config.get("OMNIVIGIL_SESSION_TTL_SEC", { infer: true });
+    const jti = randomUUID();
     const accessToken = await this.jwt.signAsync({
       sub: user.id,
       tid: tenant.id,
       tenant_id: tenant.id,
+      jti,
       role,
       email: user.email,
       name: user.name,
@@ -565,8 +583,15 @@ export class AuthService {
     };
   }
 
-  /** Re-issue a session JWT with the same claims (sliding renewal). */
-  async renewSession(principal: AuthenticatedPrincipal): Promise<AuthTokenResponse> {
+  /**
+   * Sliding renewal: always issues a NEW jti and revokes the previous one (Postgres).
+   * Persisting a single jti across renewals is not used — stolen cookies stay dead after renew.
+   */
+  async renewSession(
+    principal: AuthenticatedPrincipal,
+    previousJti?: string,
+    previousExpSec?: number,
+  ): Promise<AuthTokenResponse> {
     const tenant = await this.prisma.tenant.findFirst({
       where: { id: principal.tenantId, deletedAt: null },
     });
@@ -577,14 +602,39 @@ export class AuthService {
     if (!user) {
       throw new AppError("unauthorized", "invalid token");
     }
+    if (previousJti) {
+      await this.revokeJti(previousJti, principal.userId, principal.tenantId, previousExpSec);
+    }
     return this.issueToken(tenant, user, principal.role);
   }
 
+  private async revokeJti(
+    jti: string,
+    userId: string,
+    tenantId: string,
+    expSec?: number,
+  ): Promise<void> {
+    const ttlSec = this.config.get("OMNIVIGIL_SESSION_TTL_SEC", { infer: true });
+    const expiresAt =
+      typeof expSec === "number" && expSec > 0
+        ? new Date(expSec * 1000)
+        : new Date(Date.now() + ttlSec * 1000);
+    await this.prisma.withTenant(tenantId, (tx) =>
+      tx.sessionRevocation.upsert({
+        where: { jti },
+        create: { jti, userId, tenantId, expiresAt },
+        update: { revokedAt: new Date(), expiresAt },
+      }),
+    );
+  }
+
   /**
-   * Verified iat/exp for sliding renewal. Same signature + alg whitelist as authenticateJwt.
+   * Verified iat/exp/jti for sliding renewal. Same signature + alg whitelist as authenticateJwt.
    * Never jwt.decode / alg=none.
    */
-  async verifiedSessionTiming(token: string): Promise<{ iat?: number; exp?: number } | null> {
+  async verifiedSessionTiming(
+    token: string,
+  ): Promise<{ iat?: number; exp?: number; jti?: string } | null> {
     try {
       const raw = await this.jwt.verifyAsync<Record<string, unknown>>(token, {
         algorithms: ["HS256"],
@@ -594,6 +644,7 @@ export class AuthService {
       return {
         iat: typeof raw.iat === "number" ? raw.iat : undefined,
         exp: typeof raw.exp === "number" ? raw.exp : undefined,
+        jti: typeof raw.jti === "string" ? raw.jti : undefined,
       };
     } catch {
       return null;

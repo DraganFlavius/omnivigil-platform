@@ -27,4 +27,6 @@ export interface AuthenticatedPrincipal extends TenantScoped {
   name: string;
   role: UserRole;
   authMethod: "jwt" | "api_key" | "oidc" | "saml";
+  /** JWT session id. Present for cookie/Bearer JWT auth; used to revoke on logout/renew. */
+  jti?: string;
 }

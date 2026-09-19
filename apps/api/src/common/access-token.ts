@@ -12,6 +12,8 @@ export const accessTokenPayloadSchema = z
     sub: uuidSchema,
     tid: uuidSchema.optional(),
     tenant_id: uuidSchema.optional(),
+    /** Unique session id per login/renew. Revoked on logout and when sliding renew issues a new jti. */
+    jti: uuidSchema,
     role: z.enum(USER_ROLES),
     email: z.string().email().max(320),
     name: z.string().min(1).max(120),

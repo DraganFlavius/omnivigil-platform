@@ -79,7 +79,7 @@ export class AuthGuard implements CanActivate {
     const claims = await this.auth.verifiedSessionTiming(token);
     if (!claims || !sessionNeedsRenewal(claims.iat, claims.exp)) return;
     if (!request.user) return;
-    const renewed = await this.auth.renewSession(request.user);
+    const renewed = await this.auth.renewSession(request.user, claims.jti, claims.exp);
     const csrf =
       parseCookieHeader(headerValue(request.headers.cookie), CSRF_COOKIE) ?? newCsrfToken();
     attachSessionCookies(response, renewed.accessToken, renewed.expiresIn, csrf);

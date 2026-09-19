@@ -4,6 +4,7 @@ import { parseAccessTokenPayload, principalMatchesToken } from "./access-token";
 const valid = {
   sub: "11111111-1111-4111-8111-111111111111",
   tid: "22222222-2222-4222-8222-222222222222",
+  jti: "33333333-3333-4333-8333-333333333333",
   role: "admin" as const,
   email: "owner@example.com",
   name: "Ada",
@@ -37,6 +38,12 @@ describe("parseAccessTokenPayload", () => {
         tenant_id: "33333333-3333-4333-8333-333333333333",
       }),
     ).toThrow();
+  });
+
+  it("requires jti for session tokens", () => {
+    const { jti: _removed, ...without } = valid;
+    expect(() => parseAccessTokenPayload(without)).toThrow();
+    expect(parseAccessTokenPayload(valid).jti).toBe(valid.jti);
   });
 });
 

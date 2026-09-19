@@ -112,6 +112,9 @@ describe("disabled tenant login", () => {
                 role: "owner",
               }),
             },
+            sessionRevocation: {
+              findUnique: async () => null,
+            },
           } as never),
         tenant: {
           findFirst: async () => ({
@@ -129,6 +132,7 @@ describe("disabled tenant login", () => {
           sub: userId,
           tid: tenantId,
           tenant_id: tenantId,
+          jti: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           role: "owner",
           email: "owner@example.com",
           name: "Owner",
